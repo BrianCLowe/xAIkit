@@ -2550,3 +2550,75 @@ def test_b6_select_unlisted_leaves_committed_pending_file(tmp_path, capsys) -> N
     assert "reported_at" in state["slugs"]["grok-retired"]
     assert "reported_at" in state["resolutions"]["720p"]
     assert "reported_at" in state["slugs"]["grok-imagine-image-2.0"]
+
+
+# Issue #146: docs.x.ai splits inline-code slugs with <wbr/> and gives section
+# headings ids built from the heading text. Both were reported as new slugs.
+_ISSUE_146_HTML_WBR = (
+    '<li>models <span class="not-prose"><code>grok-4.<wbr/>20</code></span> and newer.</li>'
+)
+_ISSUE_146_RSC_WBR = (
+    '\\"children\\":[\\"grok-4.\\",[\\"$\\",\\"wbr\\",\\"1\\",{}],\\"7\\"]'
+)
+_ISSUE_146_HEADING = (
+    '<hr/><span class="not-prose"><h2 id="grok-47-fast-pricing-grok-build-only" '
+    'class="scroll-mt-24"><a class="not-prose" '
+    'href="#grok-47-fast-pricing-grok-build-only">Grok 4.7 Fast pricing '
+    "(Grok Build only)</a></h2></span>"
+)
+_ISSUE_146_RSC_HEADING = (
+    '{\\"id\\":\\"grok-47-fast-pricing-grok-build-only\\",\\"children\\":[\\"$\\",'
+    '\\"a\\",null,{\\"href\\":\\"#grok-47-fast-pricing-grok-build-only\\",'
+    '\\"children\\":\\"Grok 4.7 Fast pricing (Grok Build only)\\"}]}'
+)
+
+
+def test_issue_146_html_wbr_split_slug_is_rejoined() -> None:
+    watch = _load()
+    slugs = watch.extract_slugs(_ISSUE_146_HTML_WBR)
+    assert "grok-4" not in slugs
+    assert "grok-4.20" in slugs
+
+
+def test_issue_146_flight_payload_wbr_split_slug_is_rejoined() -> None:
+    watch = _load()
+    slugs = watch.extract_slugs(_ISSUE_146_RSC_WBR)
+    assert "grok-4" not in slugs
+    assert "grok-4.7" in slugs
+
+
+def test_issue_146_heading_anchor_id_is_not_a_slug() -> None:
+    watch = _load()
+    assert "grok-47-fast-pricing-grok-build-only" not in watch.extract_slugs(
+        _ISSUE_146_HEADING
+    )
+    assert "grok-47-fast-pricing-grok-build-only" not in watch.extract_slugs(
+        _ISSUE_146_RSC_HEADING
+    )
+
+
+def test_issue_146_real_grok_4_and_docs_path_grok_4_7_still_count() -> None:
+    """Guard: a bare grok-4 in text and the docs-path grok-4-7 stay slugs."""
+    watch = _load()
+    assert watch.extract_slugs("<td>grok-4</td>") == ["grok-4"]
+    assert watch.extract_slugs('<a href="/developers/grok-4-7">Grok 4.7</a>') == [
+        "grok-4-7"
+    ]
+    assert watch.extract_slugs(
+        '<h2 id="grok-4.7">Grok 4.7</h2><p>Use <code>grok-4.7</code>.</p>'
+    ) == ["grok-4.7"]
+
+
+def test_issue_146_scan_side_reports_no_new_slug() -> None:
+    """The models/pricing pair with both artifacts yields the baseline only."""
+    watch = _load()
+    models_url, pricing_url = watch.SLUG_URLS
+    pages = {
+        models_url: _ISSUE_146_HTML_WBR + _ISSUE_146_RSC_WBR,
+        pricing_url: _ISSUE_146_HEADING
+        + _ISSUE_146_RSC_HEADING
+        + "<td>grok-4.20</td><td>grok-4.7</td>",
+    }
+    ok, tokens = watch._scan_side(pages, watch.SLUG_URLS, "slugs")
+    assert ok is True
+    assert tokens == ["grok-4.20", "grok-4.7"]
