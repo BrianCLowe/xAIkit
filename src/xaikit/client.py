@@ -143,7 +143,12 @@ from xaikit.tts_stream import (
     tts_rest_body,
     tts_session_url,
 )
-from xaikit.retry import RetryPolicy, call_with_retry, default_retry_policy
+from xaikit.retry import (
+    SDK_CHANNEL_OPTIONS,
+    RetryPolicy,
+    call_with_retry,
+    default_retry_policy,
+)
 from xaikit.types import ModelSelection
 from xaikit.traces import CompletionTracer
 from xaikit.types import CompletionResponse, StreamChunk
@@ -368,11 +373,13 @@ class XaiClient:
                 management_api_key=management_api_key,
                 api_host=self._resolved.grpc_api_host,
                 use_insecure_channel=self._resolved.grpc_insecure,
+                channel_options=list(SDK_CHANNEL_OPTIONS),
                 timeout=self._sdk_timeout,
             )
         return Client(
             api_key=key,
             management_api_key=management_api_key,
+            channel_options=list(SDK_CHANNEL_OPTIONS),
             timeout=self._sdk_timeout,
         )
 
@@ -2947,8 +2954,8 @@ class XaiClient:
         *max_output_tokens* caps visible output, not reasoning or tool calls.
         *max_turns* asks xAI to cap rounds of built-in tool calls.
         ``parallel_tool_calls=False`` asks for one tool call at a time.
-        *effort* (``low`` to ``xhigh``) sets how much the model reasons; the
-        client's own thought level is not applied here. Each is omitted when
+        *effort* (``low`` to ``xhigh``, or ``none`` on grok-4.3) sets how much
+        the model reasons, adjusted to what the model accepts; the client's own thought level is not applied here. Each is omitted when
         ``None``.
 
         None of these caps the cost. In live tests with ``max_turns=1``, one

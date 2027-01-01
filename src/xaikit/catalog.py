@@ -66,6 +66,7 @@ _THOUGHT_LEVELS_SET = frozenset(THOUGHT_LEVELS_API)
 
 _FAMILY_FULL = "full"  # 4.6+, 4.20-multi-agent: low|medium|high|xhigh
 _FAMILY_NO_XHIGH = "no_xhigh"  # 4.5: low|medium|high (xhigh → high)
+_FAMILY_4_3 = "4_3"  # 4.3: none|low|medium|high (xhigh → high)
 _FAMILY_LOW_HIGH = "low_high"  # older / unknown reasoners
 _FAMILY_NONE = "none"  # non-reasoning SKUs: omit the knob
 
@@ -252,6 +253,8 @@ def effort_options(model: str | None = None) -> list[str]:
         return ["low", "high"]
     if family == _FAMILY_NO_XHIGH:
         return ["low", "medium", "high"]
+    if family == _FAMILY_4_3:
+        return ["none", "low", "medium", "high"]
     return list(EFFORT_OPTIONS)
 
 
@@ -489,6 +492,8 @@ def reasoning_knob_family(model: str | None) -> str:
         return _FAMILY_LOW_HIGH
     if re.search(r"grok-4[.-]5(?!\d)", slug):
         return _FAMILY_NO_XHIGH
+    if re.search(r"grok-4[.-]3(?!\d)", slug):
+        return _FAMILY_4_3
     matched = re.search(r"grok-(\d+)(?:[.-](\d+))?", slug)
     if matched:
         major = int(matched.group(1))
@@ -502,6 +507,7 @@ def normalize_thought_level(level: str | None) -> str | None:
     """Map product thought/effort levels to canonical 4.6 API values.
 
     Canonical: ``low`` | ``medium`` | ``high`` | ``xhigh``.
+    ``none`` (reasoning off) is also kept; only grok-4.3 accepts it.
     Aliases: ``med``/``mid`` → ``medium``; ``x-high``/``extra``/``max`` → ``xhigh``.
     Empty / unknown → None (omit knob). Does not contract for a specific model —
     see :func:`contract_thought_level`.
@@ -514,6 +520,7 @@ def normalize_thought_level(level: str | None) -> str | None:
     if raw in ("effort", "thought-level", "reasoning-effort"):
         return None
     aliases = {
+        "none": "none",
         "low": "low",
         "lo": "low",
         "medium": "medium",
@@ -542,6 +549,7 @@ def contract_thought_level(level: str | None, model: str | None = None) -> str |
 
     * 4.6+ / multi-agent: pass through
     * 4.5: ``xhigh`` → ``high``
+    * 4.3: ``xhigh`` → ``high``; the only model that accepts ``none``
     * older / unknown reasoners: ``xhigh`` → ``high``, ``medium`` → ``low``
     * ``*-non-reasoning*``: omit the knob
     """
@@ -551,9 +559,12 @@ def contract_thought_level(level: str | None, model: str | None = None) -> str |
     family = reasoning_knob_family(model)
     if family == _FAMILY_NONE:
         return None
+    if canonical == "none" and family != _FAMILY_4_3:
+        logger.warning("%s cannot turn reasoning off; using its default effort", model)
+        return None
     if family == _FAMILY_FULL:
         return canonical
-    if family == _FAMILY_NO_XHIGH:
+    if family in (_FAMILY_NO_XHIGH, _FAMILY_4_3):
         return "high" if canonical == "xhigh" else canonical
     if canonical == "xhigh":
         return "high"

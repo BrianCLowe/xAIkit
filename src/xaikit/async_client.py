@@ -154,7 +154,12 @@ from xaikit.realtime import (
     connect_realtime_websocket_async,
     realtime_session_url,
 )
-from xaikit.retry import RetryPolicy, async_call_with_retry, default_retry_policy
+from xaikit.retry import (
+    SDK_CHANNEL_OPTIONS,
+    RetryPolicy,
+    async_call_with_retry,
+    default_retry_policy,
+)
 from xaikit.stt_stream import (
     DEFAULT_STT_ENCODING,
     DEFAULT_STT_SAMPLE_RATE,
@@ -297,11 +302,13 @@ class AsyncXaiClient(XaiClient):
                 management_api_key=management_api_key,
                 api_host=self._resolved.grpc_api_host,
                 use_insecure_channel=self._resolved.grpc_insecure,
+                channel_options=list(SDK_CHANNEL_OPTIONS),
                 timeout=self._sdk_timeout,
             )
         return AsyncClient(
             api_key=key,
             management_api_key=management_api_key,
+            channel_options=list(SDK_CHANNEL_OPTIONS),
             timeout=self._sdk_timeout,
         )
 

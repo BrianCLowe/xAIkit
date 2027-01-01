@@ -1,6 +1,6 @@
 # UsageObservability
 
-**Last Updated**: 2026-10-13 *(US host `us.api.x.ai` adds a 10% token premium from one host table; ticks still win unchanged; catalog fill uses the resolved row id; video inbox cancel records video_cancelled with requested duration and resolution)* 
+**Last Updated**: 2026-10-13 *(US hosts `us.api.grok.com` and `us.api.x.ai` add a 10% token premium from one host table; ticks still win unchanged; catalog fill uses the resolved row id; video inbox cancel records video_cancelled with requested duration and resolution)* 
 **Related Understanding**: —  
 
 ---
@@ -66,7 +66,7 @@ Purpose is required when a meter is attached to `XaiClient`. Traces and gaps are
 | 2026-10-12 | Catalog fill looks up the resolved row id | An alias or a different case still resolves to the catalog row. The shipped long and cached rates are read with that row id first, then the request model string if the row id is absent. Per-field fill, catalog values, and ticks are unchanged. |
 | 2026-10-12 | Fetch the gap file only when the catalog and the shipped table both leave USD unset | The shipped table is authoritative offline for long and cached rates. A price from ticks, the catalog, or the shipped table does not need the network. An id neither table can price still refreshes from the gap file. Any exception from the fetch or payload parse is caught at that call, and `record` does not raise. |
 | 2026-10-12 | Image cost is the per-image rate times images returned | XK-AC-IMGN-1 / XK-AC-IMGN-2. `per_call_usd` is the per-image rate. `estimate_usd` multiplies it by `image_count` (default 1). Requested `n` is not the count. |
-| 2026-10-13 | US regional token premium is one host table | XK-AC-REGION-METER-1 / XK-AC-REGION-METER-2. Host `us.api.x.ai` adds 10% to the meter's own token price (input, cached input, output including reasoning, image input tokens, long-context rates). The fraction lives only in `REGIONAL_TOKEN_PREMIUM`. Apply it to the unrounded token cost, then round once to 8 places. `cost_in_usd_ticks` win unchanged. Default, unknown, lookalike, and proxy hosts stay at the base price. Per-unit fees are not marked up. `record(host=)` carries the client's configured host. No new event field and no per-call host override. Cite: https://docs.x.ai/developers/advanced-api-usage/regions (fetched 2026-10-13). |
+| 2026-10-13 | US regional token premium is one host table | XK-AC-REGION-METER-1 / XK-AC-REGION-METER-2. Host `us.api.grok.com` or `us.api.x.ai` adds 10% to the meter's own token price (input, cached input, output including reasoning, image input tokens, long-context rates). The fraction lives only in `REGIONAL_TOKEN_PREMIUM`. Apply it to the unrounded token cost, then round once to 8 places. `cost_in_usd_ticks` win unchanged. Default, unknown, lookalike, and proxy hosts stay at the base price. Per-unit fees are not marked up. `record(host=)` carries the client's configured host. No new event field and no per-call host override. Cite: https://docs.x.ai/developers/advanced-api-usage/regions (fetched 2026-10-13). |
 
 ## Dependencies
 
@@ -95,7 +95,7 @@ Purpose is required when a meter is attached to `XaiClient`. Traces and gaps are
 - [x] XK-AC-PRICE-3: UsageMeter.record never raises because the public price fetch failed: on a fetch error it uses the bundled table and the recorded cost equals the bundled-table cost
 - [x] XK-AC-PRICE-4: a model with bundled rates and no long or cached fill needed makes no fetch
 - [x] Image cost is the per-image rate times the images returned (XK-AC-IMGN-1, XK-AC-IMGN-2). The requested n is not the count.
-- [x] XK-AC-REGION-METER-1: host `us.api.x.ai` marks up input, cached input, output, and image input token cost by 10% from one host table, on the unrounded amount, rounded once to 8 places. Server `cost_in_usd_ticks` are kept unchanged. Sync and async clients pass the configured host
+- [x] XK-AC-REGION-METER-1: host `us.api.grok.com` or `us.api.x.ai` marks up input, cached input, output, and image input token cost by 10% from one host table, on the unrounded amount, rounded once to 8 places. Server `cost_in_usd_ticks` are kept unchanged. Sync and async clients pass the configured host
 - [x] XK-AC-REGION-METER-2: the default host and unknown hosts, including lookalikes and proxies, keep the base token price. Per-image, per-second, and per-minute fees on a US client stay at the base rate. `UsageMeter.record` without `host` stays at the base price
 
 ## Visual references
@@ -104,4 +104,4 @@ Purpose is required when a meter is attached to `XaiClient`. Traces and gaps are
 
 ## Current status
 
-- **Last reconciled with code**: 2026-10-13 (US host `us.api.x.ai` applies the token premium from `REGIONAL_TOKEN_PREMIUM` after the price source is chosen; ticks stay unchanged; catalog fill looks up the resolved row id, then the request model string)
+- **Last reconciled with code**: 2026-10-13 (US hosts `us.api.grok.com` and `us.api.x.ai` apply the token premium from `REGIONAL_TOKEN_PREMIUM` after the price source is chosen; ticks stay unchanged; catalog fill looks up the resolved row id, then the request model string)

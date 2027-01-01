@@ -2,6 +2,18 @@
 
 All notable changes to xaikit-py. Newest entry on top.
 
+## Unreleased
+
+### Changed
+
+- `effort` and `thought_level` on `grok-4.3` keep `medium`, which was sent as `low`, and accept `none` to turn reasoning off. `none` on any other model is omitted with a warning, because xAI rejects it there.
+
+### Fixed
+
+- A default (gRPC) chat call is no longer resent behind the kit's back. `xai-sdk` resent an `UNAVAILABLE` chat up to five times inside each kit attempt, so one call could reach xAI 15 times. Now only `RetryPolicy` resends chat. Creating a batch and adding requests to it are also sent once. Other SDK calls keep the SDK's retry.
+- A gRPC chat whose connection drops after the request was sent is not sent again, as REST chat already did.
+- Docs name `us.api.grok.com` wherever they describe the US token premium, and list the `create_response` limits.
+
 ## 0.6.0 (2027-01-01)
 
 ### Added

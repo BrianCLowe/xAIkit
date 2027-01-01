@@ -177,6 +177,7 @@ def test_meter_records_purpose_labels_and_thought_level_from_knobs() -> None:
         ("x-high", "xhigh"),
         ("extra_high", "xhigh"),
         ("max", "xhigh"),
+        ("none", "none"),
         ("nope", None),
     ],
 )
@@ -198,6 +199,13 @@ def test_normalize_thought_level_contract(raw: str | None, expected: str | None)
         ("xhigh", "grok-4.20-0309-non-reasoning", None),
         ("low", "grok-4.20-0309-non-reasoning", None),
         ("xhigh", "grok-4.20-multi-agent-0309", "xhigh"),
+        ("none", "grok-4.3", "none"),
+        ("medium", "grok-4.3", "medium"),
+        ("high", "grok-4.3-latest", "high"),
+        ("xhigh", "grok-4.3", "high"),
+        ("none", "grok-4.7", None),
+        ("none", "grok-4.5", None),
+        ("none", "grok-3-mini", None),
         ("medium", "grok-3-mini", "low"),
         ("xhigh", None, "xhigh"),
     ],
@@ -215,6 +223,7 @@ def test_effort_options_full_set_and_per_model() -> None:
     assert effort_options("grok-4.10") == ["low", "medium", "high", "xhigh"]
     assert effort_options("grok-5") == ["low", "medium", "high", "xhigh"]
     assert effort_options("grok-4.6") == ["low", "medium", "high", "xhigh"]
+    assert effort_options("grok-4.3") == ["none", "low", "medium", "high"]
     assert effort_options("grok-4.5") == ["low", "medium", "high"]
     assert effort_options("grok-4.20-0309-non-reasoning") == []
     assert effort_options("grok-3-mini") == ["low", "high"]
