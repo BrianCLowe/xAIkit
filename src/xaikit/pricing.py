@@ -25,7 +25,7 @@ PRICE_TABLE_FETCHED = "2026-10-04"
 # Daily watch commits this file on master. record() fetches it only when
 # the catalog and the shipped table both leave the price unset.
 PUBLIC_PRICES_URL = (
-    "https://raw.githubusercontent.com/BrianCLowe/xAIkit/master/scripts/data/xai_public_prices.json"
+    "https://raw.githubusercontent.com/Solarian-Industries/xAIkit/master/scripts/data/xai_public_prices.json"
 )
 _PUBLIC_PRICE_TTL_SECONDS = 24 * 60 * 60
 # Public chat long-context tier starts at 200k prompt tokens.

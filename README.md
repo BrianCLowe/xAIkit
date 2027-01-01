@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/BrianCLowe/xAIkit/master/docs/readme-header.jpg" alt="xAIkit — kit for interacting with xAI models and APIs" width="100%" />
+  <img src="https://raw.githubusercontent.com/Solarian-Industries/xAIkit/master/docs/readme-header.jpg" alt="xAIkit — kit for interacting with xAI models and APIs" width="100%" />
 </p>
 
 # xAIkit
 
-**`0.6.1`.** Not an official xAI package. The API may still change. Problems or feedback: [open an issue](https://github.com/BrianCLowe/xAIkit/issues).
+**`0.6.1`.** Not an official xAI package. The API may still change. Problems or feedback: [open an issue](https://github.com/Solarian-Industries/xAIkit/issues).
 
 **Unofficial** Python kit for the **xAI (Grok) API** — one typed client, living model catalog, usage metering, media, and realtime voice. Not a multi-provider SDK.
 
@@ -54,7 +54,7 @@ uv add xaikit-py
 # or: pip install xaikit-py
 
 # From a git tag
-uv add "xaikit-py @ git+https://github.com/BrianCLowe/xAIkit@v0.6.1"
+uv add "xaikit-py @ git+https://github.com/Solarian-Industries/xAIkit@v0.6.1"
 
 # Editable neighbor checkout
 uv add --editable ../xAIkit
@@ -62,7 +62,7 @@ uv add --editable ../xAIkit
 
 ## Problems and feedback
 
-If something breaks, the docs are wrong, or an API is missing, [open an issue](https://github.com/BrianCLowe/xAIkit/issues). Include the package version (`python -c "import xaikit; print(xaikit.__version__)"`), how you installed (PyPI / git / editable), and a short repro. Redact API keys.
+If something breaks, the docs are wrong, or an API is missing, [open an issue](https://github.com/Solarian-Industries/xAIkit/issues). Include the package version (`python -c "import xaikit; print(xaikit.__version__)"`), how you installed (PyPI / git / editable), and a short repro. Redact API keys.
 
 ## Quick usage
 

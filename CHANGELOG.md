@@ -2,6 +2,12 @@
 
 All notable changes to xaikit-py. Newest entry on top.
 
+## Unreleased
+
+### Changed
+
+- The repository moved to `github.com/Solarian-Industries/xAIkit`. Project links and the public price file address follow it. Old links still redirect.
+
 ## 0.6.1 (2027-01-01)
 
 ### Changed
