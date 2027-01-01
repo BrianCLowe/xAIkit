@@ -552,12 +552,14 @@ client = XaiClient(provider=MockChatProvider(), api_key="test-key")
 out = client.create_response(
     "What is 101*3?",
     tools=[{"type": "code_interpreter"}],  # omit tools= for text-only
-    max_output_tokens=4000,  # caps the answer; unset leaves xAI's high default
-    max_turns=4,  # caps the rounds of tool calls
+    max_output_tokens=4000,  # caps visible output, not reasoning
+    max_turns=4,  # caps rounds of tool calls; one round can hold several
 )
 # out["id"] / out["output"] / out["usage"]
 # client.get_response(out["id"])
 ```
+
+These two limits lower the cost of a call with tools but do not cap it. In a live test, one web search with `max_turns=1` made 10 searches and cost $0.21.
 
 When a usage meter is attached, `purpose=` is required. Events use `modality="responses"`. The public pricing table has no Responses/tools rate, so the meter records tokens without inventing USD.
 

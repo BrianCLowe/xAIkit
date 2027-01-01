@@ -2942,10 +2942,11 @@ class XaiClient:
         object. *model* defaults to this client's chat model. Empty input is
         rejected before HTTP. Optional ``service_tier`` is ``default`` | ``priority``.
 
-        *max_output_tokens* caps the tokens generated and *max_turns* caps the
-        rounds of built-in tool calls. Both are omitted when ``None``, which
-        leaves xAI's own, much higher, limits. Set both to bound the cost of a
-        call that uses tools.
+        *max_output_tokens* caps visible output only, not reasoning or tool
+        calls. *max_turns* caps rounds of built-in tool calls, and xAI may run
+        several calls in one round. They lower the cost of a tool call but do
+        not cap it: one web search with ``max_turns=1`` made 10 searches and
+        cost $0.21. Both are omitted when ``None``.
         """
         tag = self._require_purpose_if_metered(purpose)
         pin = (model or "").strip() or (self.model or "").strip()
