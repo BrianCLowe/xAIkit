@@ -93,9 +93,9 @@ def _looks_like_model_slug(raw: str) -> bool:
 
 
 # Docs pages insert <wbr/> line-break hints inside inline code, which split a
-# slug for the regex (``grok-4.<wbr/>20``). The Next.js flight payload repeats
+# slug for the regex (``grok-4.<wbr/>20``), sometimes with attributes. The Next.js flight payload repeats
 # the page as JSON and splits the same text with a wbr element node.
-_WBR_TAG_RE = re.compile(r"<wbr\s*/?>", re.IGNORECASE)
+_WBR_TAG_RE = re.compile(r"<wbr\b[^>]*>", re.IGNORECASE)
 _RSC_WBR_RE = re.compile(r'\\"\s*,\s*\[\s*\\"\$\\"\s*,\s*\\"wbr\\"[^\]]*\]\s*,\s*\\"')
 # Heading ids and in-page fragment links (``<h2 id="grok-47-fast-pricing-...">``,
 # ``href="#grok-..."``) are anchors for section titles, not model ids. Path links
@@ -107,10 +107,15 @@ _ANCHOR_SLUG_RE = re.compile(
 )
 
 
+# A link to an announcement (``https://.../news/grok-5``) is not a model id.
+_NEWS_SLUG_RE = re.compile(r"/news/grok-[a-z0-9._-]+", re.IGNORECASE)
+
+
 def _normalize_slug_markup(text: str) -> str:
-    """Rejoin wbr-split slugs and drop heading-anchor slug tokens."""
+    """Rejoin wbr-split slugs and drop heading-anchor and news-link tokens."""
     text = _WBR_TAG_RE.sub("", text)
     text = _RSC_WBR_RE.sub("", text)
+    text = _NEWS_SLUG_RE.sub("", text)
     return _ANCHOR_SLUG_RE.sub("", text)
 
 
@@ -121,6 +126,18 @@ def extract_slugs(text: str) -> list[str]:
         if _looks_like_model_slug(slug):
             found.add(slug)
     return sorted(found)
+
+
+def slug_context(pages: Mapping[str, str], slug: str, *, width: int = 60) -> list[str]:
+    """The raw page text around *slug*, so the log shows why it was reported."""
+    out: list[str] = []
+    for url, page in pages.items():
+        text = _normalize_slug_markup(page or "")
+        for match in _SLUG_RE.finditer(text):
+            if match.group(0).lower().rstrip(".,);:]") == slug:
+                around = text[max(0, match.start() - width) : match.end() + width]
+                out.append(f"{url}: {around!r}")
+    return out
 
 
 def extract_resolutions(text: str) -> list[str]:
@@ -1296,6 +1313,9 @@ def main(argv: list[str] | None = None) -> int:
         print("New xAI public-docs signals (kit may need a knob/family/price check):")
         if new_slugs:
             print("  slugs:", ", ".join(new_slugs))
+            for slug in new_slugs:
+                for line in slug_context({u: pages[u] for u in SLUG_URLS}, slug)[:4]:
+                    print(f"    {slug} in {line}")
         if new_resolutions:
             print("  resolutions:", ", ".join(new_resolutions))
         print("Checklist: thought_level families, Imagine quality/resolution, video 1080p/4k, pricing.py, BOOTSTRAP_MODEL")
