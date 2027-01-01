@@ -93,9 +93,9 @@ def _looks_like_model_slug(raw: str) -> bool:
 
 
 # Docs pages insert <wbr/> line-break hints inside inline code, which split a
-# slug for the regex (``grok-4.<wbr/>20``). The Next.js flight payload repeats
+# slug for the regex (``grok-4.<wbr/>20``), sometimes with attributes. The Next.js flight payload repeats
 # the page as JSON and splits the same text with a wbr element node.
-_WBR_TAG_RE = re.compile(r"<wbr\s*/?>", re.IGNORECASE)
+_WBR_TAG_RE = re.compile(r"<wbr\b[^>]*>", re.IGNORECASE)
 _RSC_WBR_RE = re.compile(r'\\"\s*,\s*\[\s*\\"\$\\"\s*,\s*\\"wbr\\"[^\]]*\]\s*,\s*\\"')
 # Heading ids and in-page fragment links (``<h2 id="grok-47-fast-pricing-...">``,
 # ``href="#grok-..."``) are anchors for section titles, not model ids. Path links
@@ -107,10 +107,15 @@ _ANCHOR_SLUG_RE = re.compile(
 )
 
 
+# A link to an announcement (``https://.../news/grok-5``) is not a model id.
+_NEWS_SLUG_RE = re.compile(r"/news/grok-[a-z0-9._-]+", re.IGNORECASE)
+
+
 def _normalize_slug_markup(text: str) -> str:
-    """Rejoin wbr-split slugs and drop heading-anchor slug tokens."""
+    """Rejoin wbr-split slugs and drop heading-anchor and news-link tokens."""
     text = _WBR_TAG_RE.sub("", text)
     text = _RSC_WBR_RE.sub("", text)
+    text = _NEWS_SLUG_RE.sub("", text)
     return _ANCHOR_SLUG_RE.sub("", text)
 
 

@@ -2622,3 +2622,17 @@ def test_issue_146_scan_side_reports_no_new_slug() -> None:
     ok, tokens = watch._scan_side(pages, watch.SLUG_URLS, "slugs")
     assert ok is True
     assert tokens == ["grok-4.20", "grok-4.7"]
+
+
+def test_issue_148_wbr_with_attributes_and_news_links_are_not_slugs() -> None:
+    watch = _load()
+    wbr = '<code>grok-4.<wbr class="docs-weak-seam hidden"/>20</code>'
+    news = '<a href="https://spacexsi.com/news/grok-5" target="_blank">Read more</a>'
+    assert watch.extract_slugs(wbr + news) == ["grok-4.20"]
+    assert watch.extract_slugs("<code>grok-5-beta</code>") == ["grok-5-beta"]
+
+
+def test_new_slug_log_shows_the_page_text() -> None:
+    watch = _load()
+    lines = watch.slug_context({"https://x.test/models": "<td>grok-9</td><td>grok-9.1</td>"}, "grok-9")
+    assert lines == ["https://x.test/models: '<td>grok-9</td><td>grok-9.1</td>'"]
