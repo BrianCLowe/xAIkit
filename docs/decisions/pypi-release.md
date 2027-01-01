@@ -25,6 +25,7 @@ Pre-releases hide work-in-progress from a plain `pip install`. Hyphenating `xai-
 ## Consequences
 
 - Pending publisher project name must be `xaikit-py` (account [BrianCLowe](https://pypi.org/user/BrianCLowe/)).
+- PyPI's trusted publisher is tied to the repository owner. Since the repository moved to Solarian-Industries (2027-01-01) it must read: owner `Solarian-Industries`, repository `xAIkit`, workflow `publish.yml`, environment `pypi`. Another move needs a new publisher before the next tag.
 - CI builds the wheel on every PR and pytest-installs it (not only `pythonpath = src`).
 - Wheel stays code-only (`docs/` excluded). Extra install: `xaikit-py[otel]`.
 - PyPI **summary** is consumer-facing (“Unofficial Python kit for the xAI (Grok) API…”), not the old “extractable transport” line. Keywords lead with `grok` / `grok-api`; keep `xai` on PyPI (pip search) but **do not** use GitHub topic `xai` (that tag is explainable-AI). GitHub About / website / topics are a Human-TODO (repo settings).

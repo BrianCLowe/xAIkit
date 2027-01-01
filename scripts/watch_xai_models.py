@@ -72,7 +72,7 @@ _PUBLIC_MODELS_RE = re.compile(
 )
 _PREFERRED_CLUSTER = "us-east-1"
 
-_UA = "xaikit-model-watch/0.1 (+https://github.com/BrianCLowe/xAIkit)"
+_UA = "xaikit-model-watch/0.1 (+https://github.com/Solarian-Industries/xAIkit)"
 
 
 def _looks_like_model_slug(raw: str) -> bool:
