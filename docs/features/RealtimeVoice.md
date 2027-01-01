@@ -15,7 +15,7 @@
 
 Library-only **realtime voice** (speech-to-speech) on `XaiClient`: documented xAI WebSocket, purpose-tagged metering, offline contract tests (mocked socket). No voice UI, mic, or recorder. REST unary STT/TTS and streaming STT/TTS stay on [MediaRest](MediaRest.md). Server-side mint of ephemeral client secrets for browser/mobile STS is included; product login is not.
 
-Upstream: `wss://api.x.ai/v1/realtime?model=…`. Default model `grok-voice-latest` (alias for `grok-voice-think-fast-2.0`). `xai_sdk` has no voice/realtime module — the kit wraps the public WS protocol (same spirit as video wrapping REST via `httpx`). Ephemeral tokens: `POST https://api.x.ai/v1/realtime/client_secrets`.
+Upstream: `wss://api.grok.com/v1/realtime?model=…`. Default model `grok-voice-latest` (alias for `grok-voice-think-fast-2.0`). `xai_sdk` has no voice/realtime module — the kit wraps the public WS protocol (same spirit as video wrapping REST via `httpx`). Ephemeral tokens: `POST https://api.grok.com/v1/realtime/client_secrets`.
 
 Custom `base_url` and `XAI_BASE_URL` for the realtime socket and the client-secret REST call are specified on [ClientChat](ClientChat.md) (XK-AC-URL-1, XK-AC-URL-2).
 
@@ -31,7 +31,7 @@ Custom `base_url` and `XAI_BASE_URL` for the realtime socket and the client-secr
   - `XaiClient.create_realtime_client_secret(*, expires_after=300, purpose=…, parent_id=…, labels=…)` → upstream JSON dict (typically `value`)
   - `realtime_client_secret_protocol(token)` → `xai-client-secret.{token}` for browser `sec-websocket-protocol`
 
-Constants: `XAI_REALTIME_URL` (`wss://api.x.ai/v1/realtime`), `XAI_REALTIME_CLIENT_SECRETS_URL` (`https://api.x.ai/v1/realtime/client_secrets`), `DEFAULT_VOICE_MODEL` (`grok-voice-latest`). Session tests monkeypatch `connect_realtime_websocket` (no live socket). Mint tests mock `httpx.post`.
+Constants: `XAI_REALTIME_URL` (`wss://api.grok.com/v1/realtime`), `XAI_REALTIME_CLIENT_SECRETS_URL` (`https://api.grok.com/v1/realtime/client_secrets`), `DEFAULT_VOICE_MODEL` (`grok-voice-latest`). Session tests monkeypatch `connect_realtime_websocket` (no live socket). Mint tests mock `httpx.post`.
 
 Knobs on open (forwarded on `session.update`; omit unset optionals): `voice` (default `eve`; built-in ids **or** an opaque custom `voice_id`, no kit allowlist; empty/whitespace keeps the default), `instructions`, `turn_detection` (default `{"type": "server_vad"}`; pass `None` for manual), `tools`, `audio` (input/output format + transport), `reasoning_effort` (`high` \| `none`), full `session=` overlay. `purpose` / `parent_id` / `labels` like other media. Custom voice methods live on [MediaRest](MediaRest.md): `create_custom_voice`, `list_custom_voices`, `iter_custom_voices`, `get_custom_voice`, `update_custom_voice`, `delete_custom_voice`, `download_custom_voice_audio` (XK-CV-AC-1, XK-CV-AC-2, XK-CV-AC-3, XK-CV-AC-4, XK-CV-AC-5, XK-CV-AC-6, XK-CV-AC-7, XK-CV-AC-8, XK-CV-AC-9). A `voice_id` from `create_custom_voice` is forwarded unchanged on `session.voice` (XK-CV-AC-7).
 

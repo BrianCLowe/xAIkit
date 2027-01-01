@@ -53,7 +53,7 @@ V1: dict[str, Any] = {
     "tone": "warm",
     "created_at": "2026-04-26T18:56:34.872993+00:00",
 }
-BASE = "https://api.x.ai/v1/custom-voices"
+BASE = "https://api.grok.com/v1/custom-voices"
 PAGE_IDS = [
     ["a1b2c3d4", "e5f6g7h8"],
     ["i9j0k1l2", "m3n4o5p6"],
@@ -1004,7 +1004,7 @@ async def c32_custom_base_url(env: Env) -> None:
         script.push(response)
         await drive(client, method, *args, **kwargs)
         assert str(script.requests[0].url) == url
-        assert "api.x.ai" not in str(script.requests[0].url)
+        assert "api.grok.com" not in str(script.requests[0].url)
 
 
 @case
@@ -1039,7 +1039,7 @@ async def c33_signatures_match(_env: Env) -> None:
 async def c34_exports(_env: Env) -> None:
     import xaikit
 
-    assert xaikit.XAI_CUSTOM_VOICES_URL == "https://api.x.ai/v1/custom-voices"
+    assert xaikit.XAI_CUSTOM_VOICES_URL == "https://api.grok.com/v1/custom-voices"
     assert xaikit.XAI_CUSTOM_VOICES_URL == XAI_CUSTOM_VOICES_URL
     for name in ("XAI_CUSTOM_VOICES_URL", "CustomVoice", "CustomVoicePage", "CustomVoiceError"):
         assert name in xaikit.__all__

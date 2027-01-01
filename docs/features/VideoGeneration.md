@@ -22,15 +22,15 @@ Upstream: `POST /v1/videos/generations`, `POST /v1/videos/extensions`, `GET /v1/
 - **Owns**: text-to-video, image-to-video (URL / `file_id` passthrough), reference-to-video, extend; SDK-style poll-by-default plus a request-id path; required durable receive path (`into=`); usage `modality="video"`
 - **Does not own**: video editor UI; Files upload helpers ([ApiCoverage](ApiCoverage.md)); video edits; catalog `role=video` resolve ([Catalog](Catalog.md)); app job runners
 - **Public API**:
-  - `XaiClient.generate_video(..., into=)` → `POST https://api.x.ai/v1/videos/generations`
-  - `XaiClient.extend_video(..., into=)` → `POST https://api.x.ai/v1/videos/extensions`
-  - `XaiClient.poll_video(request_id)` → single `GET https://api.x.ai/v1/videos/{request_id}` (no loop)
+  - `XaiClient.generate_video(..., into=)` → `POST https://api.grok.com/v1/videos/generations`
+  - `XaiClient.extend_video(..., into=)` → `POST https://api.grok.com/v1/videos/extensions`
+  - `XaiClient.poll_video(request_id)` → single `GET https://api.grok.com/v1/videos/{request_id}` (no loop)
   - `XaiClient.download_video(url)` → `GET` result URL → `bytes`
   - `VideoInbox` / `VideoReceipt` — app-owned receive path (also accepts a list or callback)
   - Constructor: optional `video_model=` (like `image_model=`)
   - `prefer_latest_video_model(catalog)` — newest `grok-imagine-video*` id from a list; fallback `DEFAULT_VIDEO_MODEL`. Does not change chat resolve.
 
-Constants: `XAI_VIDEOS_URL`, `XAI_VIDEO_EXTENSIONS_URL`, `XAI_VIDEO_STATUS_URL` (`https://api.x.ai/v1/videos/{request_id}`), `DEFAULT_VIDEO_MODEL` (`grok-imagine-video-1.5`).
+Constants: `XAI_VIDEOS_URL`, `XAI_VIDEO_EXTENSIONS_URL`, `XAI_VIDEO_STATUS_URL` (`https://api.grok.com/v1/videos/{request_id}`), `DEFAULT_VIDEO_MODEL` (`grok-imagine-video-1.5`).
 
 Knobs forwarded on generate (omit unset optionals): `prompt`, `model`, `duration` (1–15s), `aspect_ratio`, `resolution` (`480p` / `720p` / `1080p`; `1080p` contracted to `720p` unless `grok-imagine-video-1.5` or `grok-imagine-video-1.5-lite` T2V/I2V), `image` (`url` / `file_id` via `image_url=` / `image_file_id=` or a dict), `reference_images`, `reference_audios` (`voice_id`, max 3). `purpose` / `parent_id` / `labels` like other media. Extend never sends `aspect_ratio` / `resolution`.
 

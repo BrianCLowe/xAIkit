@@ -154,11 +154,11 @@ This is **not** grok.com / SuperGrok login. A Grok subscription’s **weekly usa
 
 ## Custom base URL
 
-`XaiClient` and `AsyncXaiClient` take `base_url`. When that argument is omitted or blank, the client reads `XAI_BASE_URL`. When the variable is also omitted or blank, the base is `https://api.x.ai/v1`. Precedence is the constructor argument, then `XAI_BASE_URL`, then the default. The choice is fixed when the client is constructed.
+`XaiClient` and `AsyncXaiClient` take `base_url`. When that argument is omitted or blank, the client reads `XAI_BASE_URL`. When the variable is also omitted or blank, the base is `https://api.grok.com/v1`. Precedence is the constructor argument, then `XAI_BASE_URL`, then the default. The choice is fixed when the client is constructed.
 
 REST calls use that base. The speech-to-text, text-to-speech, and realtime websockets use it too: `https` becomes `wss` and `http` becomes `ws`, with the same host, port, and path. One trailing slash is removed. The path is used as written, so a base without `/v1` does not gain one. Any host is accepted. A scheme other than http or https, a missing host, a query, a fragment, or a username and password raises `ValueError`.
 
-Chat whose base path is empty or `/v1` stays on gRPC at that host and port (`http` uses an insecure channel). Any other path sends `chat` and `chat_stream` as REST `POST <base>/chat/completions` (`chat_stream` sets `stream` to true). An injected `provider` is used instead of that REST call. A non-default base loads the model list with `GET <base>/models`. Collections and batch stay on the SDK default hosts, including when chat uses a custom gRPC host. OAuth connect and the usage meter price fetch do not follow `base_url`.
+Chat whose base path is empty or `/v1` stays on gRPC at that host and port (`http` uses an insecure channel). Any other path sends `chat` and `chat_stream` as REST `POST <base>/chat/completions` (`chat_stream` sets `stream` to true). An injected `provider` is used instead of that REST call. A non-default base loads the model list with `GET <base>/models`. On the default base, chat also uses the SDK default host. Collections and batch stay on the SDK default hosts, including when chat uses a custom gRPC host. OAuth connect and the usage meter price fetch do not follow `base_url`.
 
 ```python
 import os
@@ -359,7 +359,7 @@ status = client.poll_video(started["request_id"])
 
 ## Realtime voice
 
-Speech-to-speech over the documented xAI realtime WebSocket (`wss://api.x.ai/v1/realtime`). No mic, recorder, or playground in this library — apps own capture/playback. Offline tests mock the socket.
+Speech-to-speech over the documented xAI realtime WebSocket (`wss://api.grok.com/v1/realtime`). No mic, recorder, or playground in this library — apps own capture/playback. Offline tests mock the socket.
 
 ```python
 from xaikit import MockChatProvider, XaiClient, decode_realtime_audio
@@ -398,7 +398,7 @@ protocol = realtime_client_secret_protocol(token)  # "xai-client-secret.{token}"
 
 ## Streaming speech-to-text
 
-Unary-transcribe over `wss://api.x.ai/v1/stt`. Send raw PCM bytes (not base64). This is not the realtime voice (STS) socket.
+Unary-transcribe over `wss://api.grok.com/v1/stt`. Send raw PCM bytes (not base64). This is not the realtime voice (STS) socket.
 
 ```python
 from xaikit import MockChatProvider, XaiClient
@@ -421,7 +421,7 @@ REST file transcription stays on `transcribe`. Offline tests mock the socket.
 
 ## Streaming text-to-speech
 
-Bidirectional TTS over `wss://api.x.ai/v1/tts`. Send text deltas; receive base64 `audio.delta` chunks. This is not the realtime voice (STS) socket.
+Bidirectional TTS over `wss://api.grok.com/v1/tts`. Send text deltas; receive base64 `audio.delta` chunks. This is not the realtime voice (STS) socket.
 
 ```python
 from xaikit import MockChatProvider, XaiClient, decode_tts_audio
@@ -552,6 +552,8 @@ client = XaiClient(provider=MockChatProvider(), api_key="test-key")
 out = client.create_response(
     "What is 101*3?",
     tools=[{"type": "code_interpreter"}],  # omit tools= for text-only
+    max_output_tokens=4000,  # caps the answer; unset leaves xAI's high default
+    max_turns=4,  # caps the rounds of tool calls
 )
 # out["id"] / out["output"] / out["usage"]
 # client.get_response(out["id"])

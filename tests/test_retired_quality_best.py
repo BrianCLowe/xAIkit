@@ -213,7 +213,7 @@ def _image_posts(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _assert_loopback_only(records: list[dict[str, Any]]) -> None:
     for row in records:
-        assert "api.x.ai" not in row["path"]
+        assert "api.grok.com" not in row["path"]
 
 
 @pytest.mark.parametrize("cls", [XaiClient, AsyncXaiClient])

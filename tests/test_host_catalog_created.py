@@ -375,7 +375,7 @@ def test_hcc_c12_default_host_uses_fake_sdk_catalog(monkeypatch: pytest.MonkeyPa
     for role, model_id in expected.items():
         assert resolve_model(catalog=_SDK_CATALOG, intent="best", role=role) == model_id
 
-    assert DEFAULT_BASE_URL == "https://api.x.ai/v1"
+    assert DEFAULT_BASE_URL == "https://api.grok.com/v1"
     plain = XaiClient(api_key=KEY, intent="best", provider=MockChatProvider("ok"))
     explicit = XaiClient(
         api_key=KEY,

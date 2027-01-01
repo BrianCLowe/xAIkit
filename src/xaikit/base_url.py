@@ -11,7 +11,10 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-DEFAULT_BASE_URL = "https://api.x.ai/v1"
+DEFAULT_BASE_URL = "https://api.grok.com/v1"
+# xAI's earlier address. It is the same service, so a client pinned to it keeps
+# the SDK model list and the SDK default chat host.
+LEGACY_BASE_URL = "https://api.x.ai/v1"
 XAI_BASE_URL_ENV = "XAI_BASE_URL"
 
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
@@ -114,8 +117,9 @@ def parse_base_url(raw: str) -> ResolvedBase:
     ws_scheme = "wss" if scheme == "https" else "ws"
     ws_base = f"{ws_scheme}://{netloc}{path}"
     chat_over_rest = path not in ("", "/v1")
-    models_over_rest = base_url != DEFAULT_BASE_URL
-    if base_url == DEFAULT_BASE_URL:
+    official = base_url in (DEFAULT_BASE_URL, LEGACY_BASE_URL)
+    models_over_rest = not official
+    if official:
         grpc_api_host = None
         grpc_insecure = False
     else:

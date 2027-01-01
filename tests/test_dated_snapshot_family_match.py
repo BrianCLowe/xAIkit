@@ -141,7 +141,7 @@ def _posted_models(records: list[dict[str, Any]], suffix: str) -> list[str]:
 
 def _assert_loopback_only(records: list[dict[str, Any]]) -> None:
     for row in records:
-        assert "api.x.ai" not in row["path"]
+        assert "api.grok.com" not in row["path"]
         assert KEY not in row["path"]
 
 

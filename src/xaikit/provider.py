@@ -7,13 +7,18 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+import grpc
+import grpc.aio
 from pydantic import BaseModel
 
 from xaikit.catalog import contract_thought_level
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -863,6 +868,39 @@ def _usage_from_sdk(obj: Any) -> dict[str, Any] | None:
     return out
 
 
+def close_stream(stream: Any) -> None:
+    """Hang up so a stopped stream does not keep generating. Never raises."""
+    close = getattr(stream, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:
+            logger.debug("Closing a stream failed", exc_info=True)
+
+
+async def aclose_stream(stream: Any) -> None:
+    """Async twin of :func:`close_stream`."""
+    close = getattr(stream, "aclose", None)
+    if callable(close):
+        try:
+            await close()
+        except Exception:
+            logger.debug("Closing a stream failed", exc_info=True)
+
+
+def _cancel_sdk_stream(pieces: Any) -> None:
+    """Cancel the gRPC call behind an SDK stream. Call before closing it.
+
+    The SDK keeps the call in a local variable of its generator and offers no
+    handle to it. Closing the generator alone leaves the call running until
+    Python happens to free it. Cancelling a finished call does nothing.
+    """
+    frame = getattr(pieces, "gi_frame", None) or getattr(pieces, "ag_frame", None)
+    for value in list(frame.f_locals.values()) if frame is not None else ():
+        if isinstance(value, (grpc.Call, grpc.aio.Call)):
+            value.cancel()
+
+
 def _text_from_sdk(value: Any) -> str:
     text = value or ""
     if isinstance(text, (list, tuple)):
@@ -949,21 +987,26 @@ class SdkChatProvider:
             service_tier=service_tier,
         )
         chat = self._client.chat.create(messages=chat_messages, **kwargs)
-        for response, chunk in chat.stream():
-            delta = _text_from_sdk(getattr(chunk, "content", ""))
-            reasoning_delta = _text_from_sdk(getattr(chunk, "reasoning_content", None))
-            accumulated = _text_from_sdk(getattr(response, "content", ""))
-            finish = getattr(response, "finish_reason", None)
-            yield ProviderStreamChunk(
-                delta=str(delta),
-                accumulated=str(accumulated),
-                usage=_usage_from_sdk(response) or _usage_from_sdk(chunk),
-                finish_reason=str(finish) if finish is not None else None,
-                reasoning_delta=str(reasoning_delta) if reasoning_delta else None,
-                raw=(response, chunk),
-                tool_call_delta=_normalize_tool_calls(getattr(chunk, "tool_calls", None)),
-                tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
-            )
+        pieces = chat.stream()
+        try:
+            for response, chunk in pieces:
+                delta = _text_from_sdk(getattr(chunk, "content", ""))
+                reasoning_delta = _text_from_sdk(getattr(chunk, "reasoning_content", None))
+                accumulated = _text_from_sdk(getattr(response, "content", ""))
+                finish = getattr(response, "finish_reason", None)
+                yield ProviderStreamChunk(
+                    delta=str(delta),
+                    accumulated=str(accumulated),
+                    usage=_usage_from_sdk(response) or _usage_from_sdk(chunk),
+                    finish_reason=str(finish) if finish is not None else None,
+                    reasoning_delta=str(reasoning_delta) if reasoning_delta else None,
+                    raw=(response, chunk),
+                    tool_call_delta=_normalize_tool_calls(getattr(chunk, "tool_calls", None)),
+                    tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
+                )
+        finally:
+            _cancel_sdk_stream(pieces)
+            close_stream(pieces)
 
 
 ScriptedReply = str | dict[str, Any] | list[Any] | Callable[..., str | dict[str, Any]]
@@ -1345,18 +1388,23 @@ class AsyncSdkChatProvider:
             service_tier=service_tier,
         )
         chat = self._client.chat.create(messages=chat_messages, **kwargs)
-        async for response, chunk in chat.stream():
-            delta = _text_from_sdk(getattr(chunk, "content", ""))
-            reasoning_delta = _text_from_sdk(getattr(chunk, "reasoning_content", None))
-            accumulated = _text_from_sdk(getattr(response, "content", ""))
-            finish = getattr(response, "finish_reason", None)
-            yield ProviderStreamChunk(
-                delta=str(delta),
-                accumulated=str(accumulated),
-                usage=_usage_from_sdk(response) or _usage_from_sdk(chunk),
-                finish_reason=str(finish) if finish is not None else None,
-                reasoning_delta=str(reasoning_delta) if reasoning_delta else None,
-                raw=(response, chunk),
-                tool_call_delta=_normalize_tool_calls(getattr(chunk, "tool_calls", None)),
-                tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
-            )
+        pieces = chat.stream()
+        try:
+            async for response, chunk in pieces:
+                delta = _text_from_sdk(getattr(chunk, "content", ""))
+                reasoning_delta = _text_from_sdk(getattr(chunk, "reasoning_content", None))
+                accumulated = _text_from_sdk(getattr(response, "content", ""))
+                finish = getattr(response, "finish_reason", None)
+                yield ProviderStreamChunk(
+                    delta=str(delta),
+                    accumulated=str(accumulated),
+                    usage=_usage_from_sdk(response) or _usage_from_sdk(chunk),
+                    finish_reason=str(finish) if finish is not None else None,
+                    reasoning_delta=str(reasoning_delta) if reasoning_delta else None,
+                    raw=(response, chunk),
+                    tool_call_delta=_normalize_tool_calls(getattr(chunk, "tool_calls", None)),
+                    tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
+                )
+        finally:
+            _cancel_sdk_stream(pieces)
+            await aclose_stream(pieces)
