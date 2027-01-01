@@ -6,7 +6,7 @@ This is a small public Python library (`xaikit-py`). Please report vulnerabiliti
 
 Use GitHub’s private advisory form:
 
-https://github.com/BrianCLowe/xAIkit/security/advisories/new
+https://github.com/Solarian-Industries/xAIkit/security/advisories/new
 
 Include the package version (`python -c "import xaikit; print(xaikit.__version__)"`), how you installed it, and a short repro. Redact API keys.
 
