@@ -123,6 +123,18 @@ def extract_slugs(text: str) -> list[str]:
     return sorted(found)
 
 
+def slug_context(pages: Mapping[str, str], slug: str, *, width: int = 60) -> list[str]:
+    """The raw page text around *slug*, so the log shows why it was reported."""
+    out: list[str] = []
+    for url, page in pages.items():
+        text = _normalize_slug_markup(page or "")
+        for match in _SLUG_RE.finditer(text):
+            if match.group(0).lower().rstrip(".,);:]") == slug:
+                around = text[max(0, match.start() - width) : match.end() + width]
+                out.append(f"{url}: {around!r}")
+    return out
+
+
 def extract_resolutions(text: str) -> list[str]:
     found = {m.group(0).lower() for m in _RESOL_RE.finditer(text or "")}
     return sorted(found)
@@ -1296,6 +1308,9 @@ def main(argv: list[str] | None = None) -> int:
         print("New xAI public-docs signals (kit may need a knob/family/price check):")
         if new_slugs:
             print("  slugs:", ", ".join(new_slugs))
+            for slug in new_slugs:
+                for line in slug_context({u: pages[u] for u in SLUG_URLS}, slug)[:4]:
+                    print(f"    {slug} in {line}")
         if new_resolutions:
             print("  resolutions:", ", ".join(new_resolutions))
         print("Checklist: thought_level families, Imagine quality/resolution, video 1080p/4k, pricing.py, BOOTSTRAP_MODEL")
