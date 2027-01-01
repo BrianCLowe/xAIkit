@@ -49,6 +49,19 @@ _MAYBE_BILLED_MARKERS = ("timeout", "timed out", "deadline exceeded", "deadline_
 # The kit's REST chat errors read "xAI chat failed (<status>): <detail>".
 _HTTP_STATUS = re.compile(r"xai chat failed \((\d{3})\)")
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503})
+# The gRPC matches for those statuses.
+_RETRYABLE_GRPC = frozenset({"RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE"})
+
+
+def _grpc_code(exc: BaseException) -> str | None:
+    """Status name of a gRPC error, or None for any other error."""
+    code = getattr(exc, "code", None)
+    if not callable(code):
+        return None
+    try:
+        return getattr(code(), "name", None)
+    except Exception:
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,11 +120,12 @@ def is_retryable(exc: BaseException) -> bool:
         if isinstance(link, TimeoutError) or kind in _MAYBE_BILLED_NAMES:
             return False
         link = link.__cause__
+    # A definite status wins over timeout words in its text.
+    if type(exc).__name__ in _RETRYABLE_NAMES or _grpc_code(exc) in _RETRYABLE_GRPC:
+        return True
     if any(m in msg for m in _MAYBE_BILLED_MARKERS):
         return False
     name = type(exc).__name__
-    if name in _RETRYABLE_NAMES:
-        return True
     transient_markers = (
         "connection",
         "temporarily",

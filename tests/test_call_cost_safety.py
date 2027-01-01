@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+import time
+from concurrent import futures
 from typing import Any
 
+import grpc
 import httpx
 import pytest
+from xai_sdk.proto import chat_pb2
 
 from xaikit import (
     AsyncXaiClient,
@@ -18,6 +23,7 @@ from xaikit import (
     XaiTimeoutError,
 )
 from xaikit.base_url import LEGACY_BASE_URL, resolve_base_url
+from xaikit.provider import aclose_stream, close_stream
 from xaikit.retry import is_retryable
 
 MSG = [{"role": "user", "content": "hi"}]
@@ -90,6 +96,80 @@ def test_rest_chat_sends(
 def test_untyped_timeout_text_is_not_retried() -> None:
     assert not is_retryable(RuntimeError("upstream timed out"))
     assert is_retryable(RuntimeError("mock provider transient failure"))
+
+
+@pytest.mark.parametrize("name", ["RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE"])
+def test_definite_status_is_retried_despite_timeout_text(name: str) -> None:
+    class RpcError(Exception):
+        def code(self) -> Any:
+            return grpc.StatusCode[name]
+
+    assert is_retryable(RpcError("upstream deadline exceeded"))
+    assert is_retryable(type("RateLimitError", (Exception,), {})("timeout"))
+
+
+@pytest.fixture
+def sdk_stream_host() -> Any:
+    """A local gRPC server that streams until the client hangs up."""
+    hung_up = threading.Event()
+
+    def stream(request: Any, context: Any) -> Any:
+        context.add_callback(hung_up.set)
+        while context.is_active():
+            chunk = chat_pb2.GetChatCompletionChunk()
+            chunk.outputs.add().delta.content = "a"
+            yield chunk
+            time.sleep(0.01)
+
+    class Handler(grpc.GenericRpcHandler):
+        def service(self, details: Any) -> Any:
+            return grpc.unary_stream_rpc_method_handler(
+                stream,
+                request_deserializer=chat_pb2.GetCompletionsRequest.FromString,
+                response_serializer=chat_pb2.GetChatCompletionChunk.SerializeToString,
+            )
+
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
+    server.add_generic_rpc_handlers((Handler(),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    yield f"http://127.0.0.1:{port}", hung_up
+    server.stop(0)
+
+
+@pytest.mark.parametrize("cls", [XaiClient, AsyncXaiClient])
+def test_stopped_sdk_stream_ends_the_call(cls: Any, sdk_stream_host: Any) -> None:
+    base, hung_up = sdk_stream_host
+    meter = _meter()
+    kwargs = {"api_key": "k", "base_url": base, "image_model": "i", "video_model": "v"}
+    kwargs["voice_model"] = "s"
+    if cls is XaiClient:
+        stream = _client(cls, meter, **kwargs).chat_stream(MSG, purpose="p")
+        next(stream)
+        stream.close()
+        assert hung_up.wait(5)
+    else:
+
+        async def go() -> bool:
+            stream = _client(cls, meter, **kwargs).chat_stream(MSG, purpose="p")
+            await stream.__anext__()
+            await stream.aclose()
+            return await asyncio.to_thread(hung_up.wait, 5)
+
+        assert asyncio.run(go())
+    assert meter.events()[0].error == "StreamStopped"
+
+
+def test_close_error_does_not_replace_the_stop() -> None:
+    class Bad:
+        def close(self) -> None:
+            raise RuntimeError("close failed")
+
+        async def aclose(self) -> None:
+            raise RuntimeError("close failed")
+
+    close_stream(Bad())
+    asyncio.run(aclose_stream(Bad()))
 
 
 class _Stream(MockChatProvider):

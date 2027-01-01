@@ -109,6 +109,7 @@ from xaikit.custom_voices import (
     require_custom_voice_api_key,
 )
 from xaikit.provider import (
+    close_stream,
     ChatProvider,
     ProviderResponse,
     RestSseCursor,
@@ -1423,9 +1424,7 @@ class XaiClient:
             raise_sdk_or_runtime(exc, f"xAI stream request failed: {exc}")
         finally:
             # Hang up now, so a stopped stream does not keep generating.
-            close = getattr(stream, "close", None)
-            if callable(close):
-                close()
+            close_stream(stream)
 
     def _record_deferred_chat(
         self,
