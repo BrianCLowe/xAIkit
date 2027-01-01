@@ -50,28 +50,28 @@ from xaikit.tts_stream import tts_session_url
 from xaikit.types import ModelInfo
 
 KEY = "xai-test-FAKE"
-DEFAULT_BASE_URL = "https://api.x.ai/v1"
+DEFAULT_BASE_URL = "https://api.grok.com/v1"
 ROOT = Path(__file__).resolve().parents[1]
 
 HISTORICAL_URLS = {
-    "stt": "https://api.x.ai/v1/stt",
-    "tts": "https://api.x.ai/v1/tts",
-    "tts/voices": "https://api.x.ai/v1/tts/voices",
-    "images/generations": "https://api.x.ai/v1/images/generations",
-    "images/edits": "https://api.x.ai/v1/images/edits",
-    "files": "https://api.x.ai/v1/files",
-    "embeddings": "https://api.x.ai/v1/embeddings",
-    "tokenize-text": "https://api.x.ai/v1/tokenize-text",
-    "responses": "https://api.x.ai/v1/responses",
-    "chat/completions": "https://api.x.ai/v1/chat/completions",
-    "chat/deferred-completion": "https://api.x.ai/v1/chat/deferred-completion",
-    "realtime/client_secrets": "https://api.x.ai/v1/realtime/client_secrets",
-    "videos/generations": "https://api.x.ai/v1/videos/generations",
-    "videos/extensions": "https://api.x.ai/v1/videos/extensions",
-    "videos/{request_id}": "https://api.x.ai/v1/videos/{request_id}",
-    "stt-ws": "wss://api.x.ai/v1/stt",
-    "tts-ws": "wss://api.x.ai/v1/tts",
-    "realtime-ws": "wss://api.x.ai/v1/realtime",
+    "stt": "https://api.grok.com/v1/stt",
+    "tts": "https://api.grok.com/v1/tts",
+    "tts/voices": "https://api.grok.com/v1/tts/voices",
+    "images/generations": "https://api.grok.com/v1/images/generations",
+    "images/edits": "https://api.grok.com/v1/images/edits",
+    "files": "https://api.grok.com/v1/files",
+    "embeddings": "https://api.grok.com/v1/embeddings",
+    "tokenize-text": "https://api.grok.com/v1/tokenize-text",
+    "responses": "https://api.grok.com/v1/responses",
+    "chat/completions": "https://api.grok.com/v1/chat/completions",
+    "chat/deferred-completion": "https://api.grok.com/v1/chat/deferred-completion",
+    "realtime/client_secrets": "https://api.grok.com/v1/realtime/client_secrets",
+    "videos/generations": "https://api.grok.com/v1/videos/generations",
+    "videos/extensions": "https://api.grok.com/v1/videos/extensions",
+    "videos/{request_id}": "https://api.grok.com/v1/videos/{request_id}",
+    "stt-ws": "wss://api.grok.com/v1/stt",
+    "tts-ws": "wss://api.grok.com/v1/tts",
+    "realtime-ws": "wss://api.grok.com/v1/realtime",
 }
 
 _FIXTURE = [
@@ -373,7 +373,7 @@ def test_u1_3_arg_beats_env_and_default(monkeypatch: pytest.MonkeyPatch, http_se
 
     monkeypatch.delenv("XAI_BASE_URL", raising=False)
     plain = make_client()
-    assert plain.base_url == "https://api.x.ai/v1"
+    assert plain.base_url == "https://api.grok.com/v1"
 
 
 def test_u1_4_blank_is_unset_and_env_is_sticky(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -449,7 +449,7 @@ def test_u1_5_and_u2_4_rest_families_sync_and_async(monkeypatch: pytest.MonkeyPa
     assert not missing_async, sorted(missing_async)
 
     for call in sync_found:
-        assert "api.x.ai" not in call
+        assert "api.grok.com" not in call
         assert KEY not in call
 
 
@@ -461,7 +461,7 @@ def _assert_exact_urls(
     missing = expected - found
     assert not missing, sorted(missing)
     for _method, url, _headers, _body in calls:
-        assert "api.x.ai" not in url
+        assert "api.grok.com" not in url
         assert KEY not in url
 
 
@@ -473,7 +473,7 @@ def _assert_bearer(
     by_target: dict[tuple[str, str], dict[str, str] | None] = {}
     for method, url, headers, _body in calls:
         by_target[(method, url)] = headers
-        assert "api.x.ai" not in url
+        assert "api.grok.com" not in url
     missing = expected - set(by_target)
     assert not missing, sorted(missing)
     for target in expected:
@@ -570,7 +570,7 @@ def test_each_rest_site_bearer_and_base(monkeypatch: pytest.MonkeyPatch) -> None
         matched = [item for item in capture.calls if item[0] == method and item[1] == url]
         assert matched, [(item[0], item[1]) for item in capture.calls]
         for _method, got, _headers, _body in capture.calls:
-            assert "api.x.ai" not in got
+            assert "api.grok.com" not in got
         headers = matched[-1][2] or {}
         lowered = {key.lower(): value for key, value in headers.items()}
         assert lowered.get("authorization") == f"Bearer {KEY}"
@@ -882,8 +882,8 @@ def test_u1_8_one_api_host_literal() -> None:
             if "api.x.ai" in line:
                 hits.append(f"{path.relative_to(ROOT)}:{number}:{line.strip()}")
     assert sorted(hits) == [
-        'src/xaikit/base_url.py:14:DEFAULT_BASE_URL = "https://api.x.ai/v1"',
-        'src/xaikit/pricing.py:38:_US_REGIONAL_HOST = "us.api.x.ai"',
+        'src/xaikit/base_url.py:17:LEGACY_BASE_URL = "https://api.x.ai/v1"',
+        'src/xaikit/pricing.py:38:_US_REGIONAL_HOSTS = ("us.api.grok.com", "us.api.x.ai")',
     ]
 
 
@@ -949,7 +949,7 @@ def test_u2_2_any_host_and_rejected_urls() -> None:
         for raw in accepted:
             client = make_client(base_url=raw)
             assert client.base_url == raw
-    assert not any("api.x.ai" in str(item.message) for item in caught)
+    assert not any("api.grok.com" in str(item.message) for item in caught)
 
     samples = [
         "ftp://example.com/v1",

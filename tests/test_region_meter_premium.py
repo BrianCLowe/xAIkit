@@ -47,6 +47,7 @@ ONE_43 = {"prompt_tokens": 1, "completion_tokens": 0}
 ONE_47 = {"prompt_tokens": 1, "completion_tokens": 0}
 
 US_SPELLINGS = (
+    "https://us.api.grok.com/v1",
     "https://us.api.x.ai/v1/",
     "https://US.API.X.AI/v1",
     "https://Us.Api.X.Ai/v1/",
@@ -477,8 +478,7 @@ def test_rm1_9_one_host_table(cls, mock_http: dict[str, Any], monkeypatch: pytes
     assert hits == [
         f"{REPO / 'src' / 'xaikit' / 'pricing.py'}:{_premium_line()}:{_premium_text()}"
     ]
-    assert list(REGIONAL_TOKEN_PREMIUM) == ["us.api.x.ai"]
-    assert REGIONAL_TOKEN_PREMIUM["us.api.x.ai"] == 0.10
+    assert REGIONAL_TOKEN_PREMIUM == {"us.api.grok.com": 0.1, "us.api.x.ai": 0.1}
 
     monkeypatch.setitem(REGIONAL_TOKEN_PREMIUM, "us.api.x.ai", 0.20)
     assert _price(cls, BASIC, US) == 12.0

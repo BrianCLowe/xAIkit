@@ -78,7 +78,9 @@ from xaikit.client import (
     _normalize_realtime_client_secret_expires_after,
     _normalize_response_input,
     _normalize_response_tools,
+    _response_limits,
     _normalize_service_tier,
+    _usage_so_far,
     _normalize_tokenize_text,
     _normalize_video_payload,
     _contract_video_resolution,
@@ -793,6 +795,20 @@ class AsyncXaiClient(XaiClient):
             )
         except RoleUnavailableOnHost:
             raise
+        except asyncio.CancelledError:
+            # Cancelled while waiting, for example by asyncio.wait_for. It may be billed.
+            self._record(
+                purpose=tag,
+                usage=usage,
+                parent_id=parent_id,
+                labels=labels,
+                success=False,
+                thought_level=level,
+                error="CancelledError",
+                modality="chat",
+                model=model,
+            )
+            raise
         except Exception as exc:
             err = _error_class(exc)
             self._record(
@@ -846,6 +862,7 @@ class AsyncXaiClient(XaiClient):
         fmt = schema if schema is not None else response_format
         tier = _normalize_service_tier(service_tier)
         usage: dict[str, Any] | None = None
+        answered = False
         try:
             resp = await self._complete(
                 messages,
@@ -855,6 +872,7 @@ class AsyncXaiClient(XaiClient):
                 response_format=fmt,
                 service_tier=tier,
             )
+            answered = True
             text = resp.content or ""
             usage = resp.usage
             raw = _JSON_FENCE.sub("", str(text).strip()).strip()
@@ -929,7 +947,32 @@ class AsyncXaiClient(XaiClient):
                 labels=labels,
             )
             return data
-        except RuntimeError:
+        except RuntimeError as exc:
+            # A bad answer was already recorded above. A failed call was not.
+            if not answered:
+                self._record(
+                    purpose=tag,
+                    usage=None,
+                    parent_id=parent_id,
+                    labels=labels,
+                    success=False,
+                    thought_level=level,
+                    error=_error_class(exc),
+                    modality="chat",
+                )
+            raise
+        except asyncio.CancelledError:
+            # Cancelled while waiting, for example by asyncio.wait_for. It may be billed.
+            self._record(
+                purpose=tag,
+                usage=usage,
+                parent_id=parent_id,
+                labels=labels,
+                success=False,
+                thought_level=level,
+                error="CancelledError",
+                modality="chat",
+            )
             raise
         except Exception as exc:
             err = _error_class(exc)
@@ -980,6 +1023,7 @@ class AsyncXaiClient(XaiClient):
         tier = _normalize_service_tier(service_tier)
         usage: dict[str, Any] | None = None
         accumulated = ""
+        stream: Any = None
         try:
             stream = await self._open_stream(
                 messages,
@@ -1025,7 +1069,30 @@ class AsyncXaiClient(XaiClient):
                 parent_id=parent_id,
                 labels=labels,
             )
-        except GeneratorExit:
+        except (GeneratorExit, asyncio.CancelledError):
+            # The caller stopped early. xAI may still bill what it generated, so
+            # log the call. Usage is what had arrived; with none, the cost is unknown.
+            self._record(
+                purpose=tag,
+                usage=_usage_so_far(usage),
+                parent_id=parent_id,
+                labels=labels,
+                success=False,
+                thought_level=level,
+                error="StreamStopped",
+                modality="chat",
+            )
+            self._trace(
+                messages=messages,
+                response=accumulated or None,
+                system_prompt=system_prompt,
+                purpose=tag,
+                thought_level=level,
+                success=False,
+                error="StreamStopped",
+                parent_id=parent_id,
+                labels=labels,
+            )
             raise
         except Exception as exc:
             err = _error_class(exc)
@@ -1052,6 +1119,11 @@ class AsyncXaiClient(XaiClient):
             )
             logger.exception("xAI chat stream failed")
             raise_sdk_or_runtime(exc, f"xAI stream request failed: {exc}")
+        finally:
+            # Hang up now, so a stopped stream does not keep generating.
+            close = getattr(stream, "aclose", None)
+            if callable(close):
+                await close()
 
     async def create_deferred_chat(
         self,
@@ -1975,6 +2047,8 @@ class AsyncXaiClient(XaiClient):
         model: str | None = None,
         tools: list[dict[str, Any]] | None = None,
         service_tier: str | None = None,
+        max_output_tokens: int | None = None,
+        max_turns: int | None = None,
         purpose: str | None = None,
         parent_id: str | None = None,
         labels: dict[str, str] | None = None,
@@ -1992,22 +2066,35 @@ class AsyncXaiClient(XaiClient):
         tier = _normalize_service_tier(service_tier)
         if tier is not None:
             body["service_tier"] = tier
+        body.update(_response_limits(max_output_tokens, max_turns))
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
-        response = await self._rest(
-            "POST",
-            self._endpoint(XAI_RESPONSES_URL),
-            timeout=_RESPONSES_TIMEOUT,
-            headers=headers,
-            unauthorized="xAI responses unauthorized — check API key",
-            fail_prefix="Responses",
-            record_fail=lambda err: self._record_responses(
-                tag=tag, model=pin, parent_id=parent_id, labels=labels, success=False, error=err
-            ),
-            json=body,
-        )
+        try:
+            response = await self._rest(
+                "POST",
+                self._endpoint(XAI_RESPONSES_URL),
+                timeout=_RESPONSES_TIMEOUT,
+                headers=headers,
+                unauthorized="xAI responses unauthorized — check API key",
+                fail_prefix="Responses",
+                record_fail=lambda err: self._record_responses(
+                    tag=tag, model=pin, parent_id=parent_id, labels=labels, success=False, error=err
+                ),
+                json=body,
+            )
+        except asyncio.CancelledError:
+            # Cancelled while waiting. The call may be billed.
+            self._record_responses(
+                tag=tag,
+                model=pin,
+                parent_id=parent_id,
+                labels=labels,
+                success=False,
+                error="CancelledError",
+            )
+            raise
         try:
             payload = response.json()
         except json.JSONDecodeError as exc:

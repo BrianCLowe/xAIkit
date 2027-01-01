@@ -2,6 +2,8 @@
 
 Lightweight (no tenacity dependency). Retries transient SDK / network failures;
 does not retry validation or JSON-parse errors raised after a successful sample.
+A call that may have reached the model is not sent again: xAI can bill a request
+whose answer never arrived, so a second send could pay twice.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -20,18 +23,32 @@ T = TypeVar("T")
 
 _RETRYABLE_NAMES = frozenset(
     {
-        "TimeoutError",
         "ConnectionError",
-        "ConnectTimeout",
-        "ReadTimeout",
         "APIConnectionError",
-        "APITimeoutError",
         "ServiceUnavailable",
         "InternalServerError",
         "RateLimitError",
         "TooManyRequests",
     }
 )
+
+# The request never left, so sending it again cannot be billed twice.
+_NOT_SENT_NAMES = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout"})
+# The request may be running, or finished, on the server.
+_MAYBE_BILLED_NAMES = frozenset(
+    {
+        "ReadTimeout",
+        "WriteTimeout",
+        "ReadError",
+        "WriteError",
+        "RemoteProtocolError",
+        "APITimeoutError",
+    }
+)
+_MAYBE_BILLED_MARKERS = ("timeout", "timed out", "deadline exceeded", "deadline_exceeded")
+# The kit's REST chat errors read "xAI chat failed (<status>): <detail>".
+_HTTP_STATUS = re.compile(r"xai chat failed \((\d{3})\)")
+_RETRYABLE_STATUS = frozenset({429, 500, 502, 503})
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,16 +85,34 @@ def default_retry_policy(
 
 
 def is_retryable(exc: BaseException) -> bool:
-    """True for transient network/SDK failures; False for ValueError/parse errors."""
+    """True for transient failures that are safe to send again.
+
+    False for ValueError/parse errors, a rejected request (4xx other than 429),
+    and a timeout or dropped connection after the request was sent.
+    """
     if isinstance(exc, (ValueError, TypeError, json.JSONDecodeError)):
+        return False
+    msg = str(exc).lower()
+    status = _HTTP_STATUS.match(msg)
+    if status:
+        return int(status.group(1)) in _RETRYABLE_STATUS
+    if msg.startswith("xai chat unauthorized"):
+        return False
+    # The kit wraps httpx errors in RuntimeError, so look at the cause too.
+    link: BaseException | None = exc
+    while link is not None:
+        kind = type(link).__name__
+        if kind in _NOT_SENT_NAMES:
+            return True
+        if isinstance(link, TimeoutError) or kind in _MAYBE_BILLED_NAMES:
+            return False
+        link = link.__cause__
+    if any(m in msg for m in _MAYBE_BILLED_MARKERS):
         return False
     name = type(exc).__name__
     if name in _RETRYABLE_NAMES:
         return True
-    msg = str(exc).lower()
     transient_markers = (
-        "timeout",
-        "timed out",
         "connection",
         "temporarily",
         "unavailable",

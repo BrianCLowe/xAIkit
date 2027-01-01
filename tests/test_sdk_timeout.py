@@ -679,26 +679,24 @@ def test_to2_5_typed_error_export_and_stall(
         _close_sync(client)
 
 
-def test_to2_6_default_retry_bounds_stall(
+def test_to2_6_default_retry_sends_a_stalled_chat_once(
     monkeypatch: pytest.MonkeyPatch, stall_port: int
 ) -> None:
+    """A timed-out chat may be billed, so the default policy does not resend it."""
     _point_shared_client_at_stall(monkeypatch, f"127.0.0.1:{stall_port}")
-    policy = default_retry_policy()
-    seconds = 0.4
-    client = _stall_client(stall_port, timeout=seconds, retry_policy=policy)
-    delay = policy.backoff_seconds
-    backoff_sum = 0.0
-    for _attempt in range(policy.max_attempts - 1):
-        backoff_sum += min(delay, policy.max_backoff_seconds)
-        delay = min(delay * policy.backoff_multiplier, policy.max_backoff_seconds)
-    upper = policy.max_attempts * seconds + backoff_sum + 2.0
-    started = time.monotonic()
+    client = _stall_client(stall_port, timeout=0.4, retry_policy=default_retry_policy())
+    sends: list[int] = []
+    complete = client._provider.complete
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        sends.append(1)
+        return complete(*args, **kwargs)
+
+    monkeypatch.setattr(client._provider, "complete", counted)
     try:
         with pytest.raises(XaiTimeoutError):
             client.chat([{"role": "user", "content": "hi"}])
-        elapsed = time.monotonic() - started
-        assert elapsed <= upper
-        assert elapsed > seconds * 1.5
+        assert len(sends) == 1
     finally:
         _close_sync(client)
 

@@ -252,7 +252,7 @@ def _catalog_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecor
 
 def _assert_no_api_host(records: list[dict[str, Any]]) -> None:
     for row in records:
-        assert "api.x.ai" not in row["path"]
+        assert "api.grok.com" not in row["path"]
         assert KEY not in row["path"]
 
 
@@ -389,7 +389,7 @@ def test_r1_5_models_request_uses_bearer(cls, host) -> None:
     assert len(gets) == 1
     assert gets[0]["authorization"] == f"Bearer {KEY}"
     assert KEY not in gets[0]["path"]
-    assert "api.x.ai" not in gets[0]["path"]
+    assert "api.grok.com" not in gets[0]["path"]
 
 
 def test_r1_6_default_host_unchanged(
@@ -574,11 +574,11 @@ def test_r2_4_models_failure_warns_and_uses_static_catalog(
 
         image_url = client._endpoint(XAI_IMAGES_URL)
         assert image_url == f"http://127.0.0.1:{port}/v1/images/generations"
-        assert "api.x.ai" not in image_url
+        assert "api.grok.com" not in image_url
         with pytest.raises(RuntimeError) as caught:
             _call(client, "generate_image", "cat")
         text = str(caught.value)
-        assert "api.x.ai" not in text
+        assert "api.grok.com" not in text
         assert "Connection refused" in text or "connection attempts failed" in text
     else:
         if mode == "timeout":
@@ -601,7 +601,7 @@ def test_r2_4_models_failure_warns_and_uses_static_catalog(
             assert posts[0]["path"].startswith(f"/v1/")
             body = json.loads(posts[0]["body"].decode())
             assert body["model"] == "grok-imagine-image-2.0"
-            assert "api.x.ai" not in posts[0]["path"]
+            assert "api.grok.com" not in posts[0]["path"]
             label = started["host"]
         finally:
             _stop(started)
@@ -640,7 +640,7 @@ def test_r2_5_no_silent_fallback_to_api(cls, host) -> None:
     with pytest.raises(xaikit.RoleUnavailableOnHost):
         _call(client, "generate_image", "cat")
     _assert_no_api_host(host["records"])
-    assert all("api.x.ai" not in row["path"] for row in host["records"])
+    assert all("api.grok.com" not in row["path"] for row in host["records"])
 
 
 def test_r2_6_async_matches_sync_contract(cls, host, caplog: pytest.LogCaptureFixture) -> None:
@@ -667,7 +667,7 @@ def test_r2_6_async_matches_sync_contract(cls, host, caplog: pytest.LogCaptureFi
             await fallback.generate_image("cat")
             posts = _paths_ending(failed["records"], "/images/generations")
             assert len(posts) == 1
-            assert "api.x.ai" not in posts[0]["path"]
+            assert "api.grok.com" not in posts[0]["path"]
             warnings = _catalog_warnings(caplog)
             assert len(warnings) == 1
             assert failed["host"] in warnings[0].getMessage()

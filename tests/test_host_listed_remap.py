@@ -505,7 +505,7 @@ def test_hr_c13_default_host_keeps_static_remap(
     capture.install(monkeypatch)
     inject_catalog(_default_rows())
     client = _client(cls, model=CHAT_47)
-    assert client.base_url.endswith("api.x.ai/v1")
+    assert client.base_url.endswith("api.grok.com/v1")
     _extend(client)
     assert [row["json"]["model"] for row in posts] == [QUALITY]
     _add(client, [_row()])

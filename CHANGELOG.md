@@ -2,6 +2,23 @@
 
 All notable changes to xaikit-py. Newest entry on top.
 
+## Unreleased
+
+### Added
+
+- `create_response` takes `max_output_tokens` and `max_turns` on both clients. `max_output_tokens` caps the tokens generated and `max_turns` caps the rounds of built-in tool calls. Both are omitted when unset. A value below 1 raises `ValueError` before any request.
+
+### Changed
+
+- The default base is `https://api.grok.com/v1`, the address xAI's docs now list, for REST calls, the speech and realtime websockets, and the `XAI_*_URL` constants. Network allowlists and test mocks that name `api.x.ai` need the new host. Chat, batch, collections, and the default model list run over gRPC and stay on the `xai-sdk` default host. `base_url="https://api.x.ai/v1"` still selects the old address and behaves as the default did. The 10% US endpoint token premium also applies to `us.api.grok.com`.
+- A chat call that times out, or loses its connection after the request was sent, is not sent again, because xAI may bill each send. Connection failures before sending, 429, 500, 502, and 503 are still retried. Other HTTP errors on REST chat, including 400 and 401, are not.
+
+### Fixed
+
+- A `chat_stream` that the caller stops early records one failed usage event (`error="StreamStopped"`) with the usage that had arrived, and closes the connection. With no usage yet, the cost is left unknown and the rollup sets `incomplete_cost`.
+- A cancelled `AsyncXaiClient` `chat`, `chat_json`, or `create_response`, for example by `asyncio.wait_for`, records one failed usage event.
+- `chat_json` records a usage event when the call itself fails with a `RuntimeError`.
+
 ## 0.5.3 (2026-11-25)
 
 ### Fixed

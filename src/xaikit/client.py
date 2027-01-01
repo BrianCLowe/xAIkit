@@ -208,6 +208,18 @@ def _is_unauthorized_status(exc: BaseException) -> bool:
     return False
 
 
+def _usage_so_far(usage: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Usage from a stopped stream, or None when every count is still empty.
+
+    Zero counts would price the call at $0. None leaves its cost unknown.
+    """
+    if not usage or not any(
+        isinstance(v, (int, float)) and v > 0 for v in usage.values()
+    ):
+        return None
+    return usage
+
+
 def _normalize_service_tier(value: str | None) -> str | None:
     """``None`` / blank → omit. Only ``default`` | ``priority``; never invent other values."""
     if value is None:
@@ -1158,6 +1170,7 @@ class XaiClient:
         fmt = schema if schema is not None else response_format
         tier = _normalize_service_tier(service_tier)
         usage: dict[str, Any] | None = None
+        answered = False
         try:
             resp = self._complete(
                 messages,
@@ -1167,6 +1180,7 @@ class XaiClient:
                 response_format=fmt,
                 service_tier=tier,
             )
+            answered = True
             text = resp.content or ""
             usage = resp.usage
             raw = _JSON_FENCE.sub("", str(text).strip()).strip()
@@ -1241,7 +1255,19 @@ class XaiClient:
                 labels=labels,
             )
             return data
-        except RuntimeError:
+        except RuntimeError as exc:
+            # A bad answer was already recorded above. A failed call was not.
+            if not answered:
+                self._record(
+                    purpose=tag,
+                    usage=None,
+                    parent_id=parent_id,
+                    labels=labels,
+                    success=False,
+                    thought_level=level,
+                    error=_error_class(exc),
+                    modality="chat",
+                )
             raise
         except Exception as exc:
             err = _error_class(exc)
@@ -1288,7 +1314,8 @@ class XaiClient:
     ) -> Iterator[StreamChunk]:
         """Incremental chat completion — yields deltas as the provider streams them.
 
-        Usage is recorded once when the stream completes successfully (or fails).
+        Usage is recorded once when the stream completes, fails, or is stopped
+        early by the caller (``success=False``, ``error="StreamStopped"``).
         Mid-stream provider failures are not retried; only opening the stream is.
         Tool-call deltas are surfaced on each chunk when the SDK yields them; the
         last chunk's ``tool_calls`` is the accumulated list. The app owns the loop.
@@ -1298,6 +1325,7 @@ class XaiClient:
         tier = _normalize_service_tier(service_tier)
         usage: dict[str, Any] | None = None
         accumulated = ""
+        stream: Any = None
         try:
             stream = self._open_stream(
                 messages,
@@ -1344,7 +1372,29 @@ class XaiClient:
                 labels=labels,
             )
         except GeneratorExit:
-            # Consumer abandoned the stream — do not meter/trace as a completed call.
+            # The caller stopped early. xAI may still bill what it generated, so
+            # log the call. Usage is what had arrived; with none, the cost is unknown.
+            self._record(
+                purpose=tag,
+                usage=_usage_so_far(usage),
+                parent_id=parent_id,
+                labels=labels,
+                success=False,
+                thought_level=level,
+                error="StreamStopped",
+                modality="chat",
+            )
+            self._trace(
+                messages=messages,
+                response=accumulated or None,
+                system_prompt=system_prompt,
+                purpose=tag,
+                thought_level=level,
+                success=False,
+                error="StreamStopped",
+                parent_id=parent_id,
+                labels=labels,
+            )
             raise
         except Exception as exc:
             err = _error_class(exc)
@@ -1371,6 +1421,11 @@ class XaiClient:
             )
             logger.exception("xAI chat stream failed")
             raise_sdk_or_runtime(exc, f"xAI stream request failed: {exc}")
+        finally:
+            # Hang up now, so a stopped stream does not keep generating.
+            close = getattr(stream, "close", None)
+            if callable(close):
+                close()
 
     def _record_deferred_chat(
         self,
@@ -2874,6 +2929,8 @@ class XaiClient:
         model: str | None = None,
         tools: list[dict[str, Any]] | None = None,
         service_tier: str | None = None,
+        max_output_tokens: int | None = None,
+        max_turns: int | None = None,
         purpose: str | None = None,
         parent_id: str | None = None,
         labels: dict[str, str] | None = None,
@@ -2885,6 +2942,11 @@ class XaiClient:
         they are sent only when *tools* is passed. Returns the REST JSON
         object. *model* defaults to this client's chat model. Empty input is
         rejected before HTTP. Optional ``service_tier`` is ``default`` | ``priority``.
+
+        *max_output_tokens* caps the tokens generated and *max_turns* caps the
+        rounds of built-in tool calls. Both are omitted when ``None``, which
+        leaves xAI's own, much higher, limits. Set both to bound the cost of a
+        call that uses tools.
         """
         tag = self._require_purpose_if_metered(purpose)
         pin = (model or "").strip() or (self.model or "").strip()
@@ -2898,6 +2960,7 @@ class XaiClient:
         tier = _normalize_service_tier(service_tier)
         if tier is not None:
             body["service_tier"] = tier
+        body.update(_response_limits(max_output_tokens, max_turns))
         response = self._responses_http(
             "POST",
             self._endpoint(XAI_RESPONSES_URL),
@@ -4771,6 +4834,20 @@ def _normalize_response_tools(
             f"Response tools list exceeds {XAI_RESPONSES_MAX_TOOLS} items"
         )
     return tools
+
+
+def _response_limits(
+    max_output_tokens: int | None, max_turns: int | None
+) -> dict[str, int]:
+    """Spending limits for the request body. A bad value fails before HTTP."""
+    out: dict[str, int] = {}
+    for name, value in (("max_output_tokens", max_output_tokens), ("max_turns", max_turns)):
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a whole number of at least 1")
+        out[name] = value
+    return out
 
 
 def _parse_response_payload(payload: Any) -> dict[str, Any]:
