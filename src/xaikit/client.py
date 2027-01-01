@@ -2930,6 +2930,8 @@ class XaiClient:
         service_tier: str | None = None,
         max_output_tokens: int | None = None,
         max_turns: int | None = None,
+        parallel_tool_calls: bool | None = None,
+        effort: str | None = None,
         purpose: str | None = None,
         parent_id: str | None = None,
         labels: dict[str, str] | None = None,
@@ -2942,10 +2944,16 @@ class XaiClient:
         object. *model* defaults to this client's chat model. Empty input is
         rejected before HTTP. Optional ``service_tier`` is ``default`` | ``priority``.
 
-        *max_output_tokens* caps the tokens generated and *max_turns* caps the
-        rounds of built-in tool calls. Both are omitted when ``None``, which
-        leaves xAI's own, much higher, limits. Set both to bound the cost of a
-        call that uses tools.
+        *max_output_tokens* caps visible output, not reasoning or tool calls.
+        *max_turns* asks xAI to cap rounds of built-in tool calls.
+        ``parallel_tool_calls=False`` asks for one tool call at a time.
+        *effort* (``low`` to ``xhigh``) sets how much the model reasons; the
+        client's own thought level is not applied here. Each is omitted when
+        ``None``.
+
+        None of these caps the cost. In live tests with ``max_turns=1``, one
+        question made 10 web searches ($0.21), and 4 ($0.08) with parallel
+        calls off and ``effort="low"``.
         """
         tag = self._require_purpose_if_metered(purpose)
         pin = (model or "").strip() or (self.model or "").strip()
@@ -2960,6 +2968,11 @@ class XaiClient:
         if tier is not None:
             body["service_tier"] = tier
         body.update(_response_limits(max_output_tokens, max_turns))
+        if parallel_tool_calls is not None:
+            body["parallel_tool_calls"] = parallel_tool_calls
+        level = contract_thought_level(effort, pin)
+        if level is not None:
+            body["reasoning"] = {"effort": level}
         response = self._responses_http(
             "POST",
             self._endpoint(XAI_RESPONSES_URL),

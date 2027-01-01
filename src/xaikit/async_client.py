@@ -20,6 +20,7 @@ from xaikit.batch import (
     list_results_to_dict,
 )
 from xaikit.catalog import (
+    contract_thought_level,
     BOOTSTRAP_MODEL,
     DEFAULT_IMAGE_MODEL,
     ROLE_SPEECH_TO_TEXT,
@@ -2048,6 +2049,8 @@ class AsyncXaiClient(XaiClient):
         service_tier: str | None = None,
         max_output_tokens: int | None = None,
         max_turns: int | None = None,
+        parallel_tool_calls: bool | None = None,
+        effort: str | None = None,
         purpose: str | None = None,
         parent_id: str | None = None,
         labels: dict[str, str] | None = None,
@@ -2066,6 +2069,11 @@ class AsyncXaiClient(XaiClient):
         if tier is not None:
             body["service_tier"] = tier
         body.update(_response_limits(max_output_tokens, max_turns))
+        if parallel_tool_calls is not None:
+            body["parallel_tool_calls"] = parallel_tool_calls
+        level = contract_thought_level(effort, pin)
+        if level is not None:
+            body["reasoning"] = {"effort": level}
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",

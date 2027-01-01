@@ -287,11 +287,16 @@ def test_create_response_limits(monkeypatch: pytest.MonkeyPatch, cls: Any) -> No
     call(max_output_tokens=6000, max_turns=6)
     assert (bodies[0]["max_output_tokens"], bodies[0]["max_turns"]) == (6000, 6)
     call()
-    assert not {"max_output_tokens", "max_turns"} & set(bodies[1])
+    assert set(bodies[1]) == {"model", "input"}
     for bad in (0, -1, True, 1.5):
         with pytest.raises(ValueError, match="max_turns"):
             call(max_turns=bad)
     assert len(bodies) == 2
+    call(parallel_tool_calls=False, effort="low")
+    assert bodies[2]["parallel_tool_calls"] is False
+    assert bodies[2]["reasoning"] == {"effort": "low"}
+    call(model="grok-4.5", effort="xhigh")
+    assert bodies[3]["reasoning"] == {"effort": "high"}
 
 
 def test_legacy_address_keeps_sdk_routing() -> None:

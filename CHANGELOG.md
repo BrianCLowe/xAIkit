@@ -6,7 +6,7 @@ All notable changes to xaikit-py. Newest entry on top.
 
 ### Added
 
-- `create_response` takes `max_output_tokens` and `max_turns` on both clients. `max_output_tokens` caps the tokens generated and `max_turns` caps the rounds of built-in tool calls. Both are omitted when unset. A value below 1 raises `ValueError` before any request.
+- `create_response` takes `max_output_tokens` and `max_turns` on both clients. `max_output_tokens` caps visible output, not reasoning or tool calls. `max_turns` asks xAI to cap rounds of built-in tool calls, but live calls with `max_turns=1` still made 4 and 10 searches, so neither is a hard cost cap. It also takes `parallel_tool_calls` and `effort`, sent as `reasoning.effort`. All four are omitted when unset. A limit below 1 raises `ValueError` before any request.
 
 ### Changed
 
