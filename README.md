@@ -553,7 +553,7 @@ out = client.create_response(
     "What is 101*3?",
     tools=[{"type": "code_interpreter"}],  # omit tools= for text-only
     max_output_tokens=4000,  # caps visible output, not reasoning
-    max_turns=4,  # caps rounds of tool calls; one round can hold several
+    max_turns=4,  # asks for at most 4 rounds of tool calls
     parallel_tool_calls=False,  # ask for one tool call at a time
     effort="low",  # less reasoning
 )
@@ -561,7 +561,7 @@ out = client.create_response(
 # client.get_response(out["id"])
 ```
 
-These settings can lower the cost of a call with tools but do not cap it. In a live test, one web search with only the first two set (`max_turns=1`) made 10 searches and cost $0.21.
+These settings can lower the cost of a call with tools but do not cap it. In live tests on `grok-4.7` with `max_turns=1`, one question made 10 web searches and cost $0.21, then 4 searches and $0.08 with `parallel_tool_calls=False` and `effort="low"` added. That is one run of each, so your costs will vary.
 
 When a usage meter is attached, `purpose=` is required. Events use `modality="responses"`. The public pricing table has no Responses/tools rate, so the meter records tokens without inventing USD.
 

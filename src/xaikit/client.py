@@ -2944,14 +2944,16 @@ class XaiClient:
         object. *model* defaults to this client's chat model. Empty input is
         rejected before HTTP. Optional ``service_tier`` is ``default`` | ``priority``.
 
-        *max_output_tokens* caps visible output only, not reasoning or tool
-        calls. *max_turns* caps rounds of built-in tool calls, and xAI may run
-        several calls in one round. They lower the cost of a tool call but do
-        not cap it: one web search with ``max_turns=1`` made 10 searches and
-        cost $0.21. ``parallel_tool_calls=False`` asks xAI not to run tool
-        calls in parallel, and *effort* (``low`` to ``xhigh``) sets how much
-        the model reasons; the client's own thought level is not applied here.
-        Each is omitted when ``None``.
+        *max_output_tokens* caps visible output, not reasoning or tool calls.
+        *max_turns* asks xAI to cap rounds of built-in tool calls.
+        ``parallel_tool_calls=False`` asks for one tool call at a time.
+        *effort* (``low`` to ``xhigh``) sets how much the model reasons; the
+        client's own thought level is not applied here. Each is omitted when
+        ``None``.
+
+        None of these caps the cost. In live tests with ``max_turns=1``, one
+        question made 10 web searches ($0.21), and 4 ($0.08) with parallel
+        calls off and ``effort="low"``.
         """
         tag = self._require_purpose_if_metered(purpose)
         pin = (model or "").strip() or (self.model or "").strip()
