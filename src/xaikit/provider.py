@@ -5,7 +5,6 @@ Live path uses the xAI SDK. Offline tests inject :class:`MockChatProvider`.
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import logging
@@ -13,6 +12,8 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+import grpc
+import grpc.aio
 from pydantic import BaseModel
 
 from xaikit.catalog import contract_thought_level
@@ -887,21 +888,17 @@ async def aclose_stream(stream: Any) -> None:
             logger.debug("Closing a stream failed", exc_info=True)
 
 
-async def _cancel_sdk_stream(pieces: Any) -> None:
-    """Cancel the gRPC call behind an async SDK stream that was stopped early.
+def _cancel_sdk_stream(pieces: Any) -> None:
+    """Cancel the gRPC call behind an SDK stream. Call before closing it.
 
-    Closing the SDK generator leaves the call running until garbage collection.
-    Cancelling a pending read is what makes gRPC cancel the call itself.
+    The SDK keeps the call in a local variable of its generator and offers no
+    handle to it. Closing the generator alone leaves the call running until
+    Python happens to free it. Cancelling a finished call does nothing.
     """
-    if not hasattr(pieces, "__anext__"):
-        return
-    for _ in range(5):
-        read = asyncio.ensure_future(pieces.__anext__())
-        await asyncio.sleep(0)
-        read.cancel()
-        await asyncio.wait({read})
-        if read.cancelled() or read.exception() is not None:
-            return
+    frame = getattr(pieces, "gi_frame", None) or getattr(pieces, "ag_frame", None)
+    for value in list(frame.f_locals.values()) if frame is not None else ():
+        if isinstance(value, (grpc.Call, grpc.aio.Call)):
+            value.cancel()
 
 
 def _text_from_sdk(value: Any) -> str:
@@ -1008,6 +1005,7 @@ class SdkChatProvider:
                     tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
                 )
         finally:
+            _cancel_sdk_stream(pieces)
             close_stream(pieces)
 
 
@@ -1407,8 +1405,6 @@ class AsyncSdkChatProvider:
                     tool_call_delta=_normalize_tool_calls(getattr(chunk, "tool_calls", None)),
                     tool_calls=_normalize_tool_calls(getattr(response, "tool_calls", None)),
                 )
-        except (GeneratorExit, asyncio.CancelledError):
-            await _cancel_sdk_stream(pieces)
-            raise
         finally:
+            _cancel_sdk_stream(pieces)
             await aclose_stream(pieces)
