@@ -51,6 +51,49 @@ _HTTP_STATUS = re.compile(r"xai chat failed \((\d{3})\)")
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503})
 # The gRPC matches for those statuses.
 _RETRYABLE_GRPC = frozenset({"RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE"})
+# gRPC also reports a connection lost after sending as UNAVAILABLE or INTERNAL.
+_GRPC_LOST_MARKERS = (
+    "stream removed",
+    "socket closed",
+    "connection reset",
+    "broken pipe",
+    "goaway",
+    "rst_stream",
+    "ping timeout",
+    "keepalive",
+)
+_GRPC_NOT_SENT = ("failed to connect", "dns resolution failed")
+
+# xai-sdk resends every UNAVAILABLE call up to five times on its own. Calls that
+# can be billed are left to RetryPolicy; the rest keep the SDK's retry.
+SDK_CHANNEL_OPTIONS: tuple[tuple[str, str], ...] = (
+    (
+        "grpc.service_config",
+        json.dumps(
+            {
+                "methodConfig": [
+                    {
+                        "name": [
+                            {"service": "xai_api.Chat"},
+                            {"service": "xai_api.BatchMgmt", "method": "CreateBatch"},
+                            {"service": "xai_api.BatchMgmt", "method": "AddBatchRequests"},
+                        ]
+                    },
+                    {
+                        "name": [{}],
+                        "retryPolicy": {
+                            "maxAttempts": 5,
+                            "initialBackoff": "0.1s",
+                            "maxBackoff": "1s",
+                            "backoffMultiplier": 2,
+                            "retryableStatusCodes": ["UNAVAILABLE"],
+                        },
+                    },
+                ]
+            }
+        ),
+    ),
+)
 
 
 def _grpc_code(exc: BaseException) -> str | None:
@@ -62,6 +105,17 @@ def _grpc_code(exc: BaseException) -> str | None:
         return getattr(code(), "name", None)
     except Exception:
         return None
+
+
+def _grpc_lost_after_send(exc: BaseException) -> bool:
+    """True when a gRPC error says the connection dropped mid-call."""
+    details = getattr(exc, "details", None)
+    if _grpc_code(exc) is None or not callable(details):
+        return False
+    text = str(details() or "").lower()
+    if text.startswith(_GRPC_NOT_SENT):
+        return False
+    return any(m in text for m in _GRPC_LOST_MARKERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +172,8 @@ def is_retryable(exc: BaseException) -> bool:
         if kind in _NOT_SENT_NAMES:
             return True
         if isinstance(link, TimeoutError) or kind in _MAYBE_BILLED_NAMES:
+            return False
+        if _grpc_lost_after_send(link):
             return False
         link = link.__cause__
     # A definite status wins over timeout words in its text.

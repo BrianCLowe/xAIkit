@@ -109,6 +109,84 @@ def test_definite_status_is_retried_despite_timeout_text(name: str) -> None:
 
 
 @pytest.fixture
+def unavailable_host() -> Any:
+    """A local gRPC server that takes every call, then answers UNAVAILABLE."""
+    hits: list[str] = []
+    reply = ["busy"]
+
+    class Handler(grpc.GenericRpcHandler):
+        def service(self, details: Any) -> Any:
+            def refuse(request: Any, context: Any) -> Any:
+                hits.append(details.method)
+                context.abort(grpc.StatusCode.UNAVAILABLE, reply[0])
+
+            return grpc.unary_unary_rpc_method_handler(refuse)
+
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
+    server.add_generic_rpc_handlers((Handler(),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    yield f"http://127.0.0.1:{port}", hits, reply
+    server.stop(0)
+
+
+@pytest.mark.parametrize("cls", [XaiClient, AsyncXaiClient])
+@pytest.mark.parametrize(
+    ("details", "attempts", "sends"),
+    [
+        ("busy", 1, 1),
+        ("busy", 3, 3),
+        ("Stream removed (Socket closed)", 3, 1),
+        ("recvmsg:Connection reset by peer", 3, 1),
+    ],
+)
+def test_only_the_retry_policy_resends_grpc_chat(
+    unavailable_host: Any, cls: Any, details: str, attempts: int, sends: int
+) -> None:
+    url, hits, reply = unavailable_host
+    reply[0] = details
+    meter = _meter()
+
+    async def chat() -> None:
+        client = cls(
+            api_key="k",
+            model="grok-4.7",
+            base_url=url,
+            usage_meter=meter,
+            retry_policy=RetryPolicy(max_attempts=attempts, backoff_seconds=0.0),
+        )
+        out = client.chat(MSG, purpose="p")
+        if cls is AsyncXaiClient:
+            await out
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(chat())
+    assert hits == ["/xai_api.Chat/GetCompletion"] * sends
+    assert len(meter.events()) == 1
+
+
+def test_sdk_keeps_its_own_retry_for_reads(unavailable_host: Any) -> None:
+    url, hits, _ = unavailable_host
+    sdk = XaiClient(api_key="k", model="grok-4.7", base_url=url)._chat_sdk
+    for call in (lambda: sdk.batch.get("b"), lambda: sdk.batch.create("b")):
+        with pytest.raises(grpc.RpcError):
+            call()
+    assert hits.count("/xai_api.BatchMgmt/GetBatch") == 5
+    assert hits.count("/xai_api.BatchMgmt/CreateBatch") == 1
+
+
+def test_connection_that_never_opened_is_retried() -> None:
+    class RpcError(Exception):
+        def code(self) -> Any:
+            return grpc.StatusCode.UNAVAILABLE
+
+        def details(self) -> str:
+            return "failed to connect to all addresses; last error: Connection reset by peer"
+
+    assert is_retryable(RpcError())
+
+
+@pytest.fixture
 def sdk_stream_host() -> Any:
     """A local gRPC server that streams until the client hangs up."""
     hung_up = threading.Event()
@@ -297,6 +375,9 @@ def test_create_response_limits(monkeypatch: pytest.MonkeyPatch, cls: Any) -> No
     assert bodies[2]["reasoning"] == {"effort": "low"}
     call(model="grok-4.5", effort="xhigh")
     assert bodies[3]["reasoning"] == {"effort": "high"}
+    for effort in ("none", "medium"):
+        call(model="grok-4.3", effort=effort)
+        assert bodies[-1]["reasoning"] == {"effort": effort}
 
 
 def test_legacy_address_keeps_sdk_routing() -> None:

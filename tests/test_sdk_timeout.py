@@ -51,7 +51,7 @@ from xaikit.client import (
     _VIDEO_WAIT_TIMEOUT,
 )
 from xaikit.errors import SDK_TIMEOUT_ENV
-from xaikit.retry import RetryPolicy
+from xaikit.retry import SDK_CHANNEL_OPTIONS, RetryPolicy
 from xaikit.types import ModelInfo
 from xai_sdk.proto import batch_pb2_grpc, chat_pb2_grpc
 
@@ -736,20 +736,23 @@ def test_to2_7_batch_stall_sync_and_async(
 
 def test_to3_2_other_construction_kwargs_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_capture(monkeypatch)
+    options = list(SDK_CHANNEL_OPTIONS)
     XaiClient(api_key=FAKE_KEY, **_pins())
     shared = _without_timeout(_CaptureClient.built[0])
-    assert shared == {"api_key": FAKE_KEY, "management_api_key": None}
+    assert shared == {"api_key": FAKE_KEY, "management_api_key": None, "channel_options": options}
 
     _CaptureClient.built = []
     XaiClient(api_key=FAKE_KEY, base_url="http://127.0.0.1:9", **_pins())
     assert _without_timeout(_CaptureClient.built[0]) == {
         "api_key": FAKE_KEY,
         "management_api_key": None,
+        "channel_options": options,
     }
     regional = _without_timeout(_CaptureClient.built[1])
     assert regional == {
         "api_key": FAKE_KEY,
         "management_api_key": None,
+        "channel_options": options,
         "api_host": "127.0.0.1:9",
         "use_insecure_channel": True,
     }
@@ -759,6 +762,7 @@ def test_to3_2_other_construction_kwargs_unchanged(monkeypatch: pytest.MonkeyPat
     assert _without_timeout(_CaptureClient.built[0]) == {
         "api_key": FAKE_KEY,
         "management_api_key": None,
+        "channel_options": options,
     }
     assert _without_timeout(_CaptureClient.built[1])["api_host"] == "example.com"
     assert _without_timeout(_CaptureClient.built[1])["use_insecure_channel"] is False
