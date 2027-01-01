@@ -2930,6 +2930,8 @@ class XaiClient:
         service_tier: str | None = None,
         max_output_tokens: int | None = None,
         max_turns: int | None = None,
+        parallel_tool_calls: bool | None = None,
+        effort: str | None = None,
         purpose: str | None = None,
         parent_id: str | None = None,
         labels: dict[str, str] | None = None,
@@ -2946,7 +2948,10 @@ class XaiClient:
         calls. *max_turns* caps rounds of built-in tool calls, and xAI may run
         several calls in one round. They lower the cost of a tool call but do
         not cap it: one web search with ``max_turns=1`` made 10 searches and
-        cost $0.21. Both are omitted when ``None``.
+        cost $0.21. ``parallel_tool_calls=False`` asks xAI not to run tool
+        calls in parallel, and *effort* (``low`` to ``xhigh``) sets how much
+        the model reasons; the client's own thought level is not applied here.
+        Each is omitted when ``None``.
         """
         tag = self._require_purpose_if_metered(purpose)
         pin = (model or "").strip() or (self.model or "").strip()
@@ -2961,6 +2966,11 @@ class XaiClient:
         if tier is not None:
             body["service_tier"] = tier
         body.update(_response_limits(max_output_tokens, max_turns))
+        if parallel_tool_calls is not None:
+            body["parallel_tool_calls"] = parallel_tool_calls
+        level = contract_thought_level(effort, pin)
+        if level is not None:
+            body["reasoning"] = {"effort": level}
         response = self._responses_http(
             "POST",
             self._endpoint(XAI_RESPONSES_URL),
