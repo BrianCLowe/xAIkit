@@ -2,7 +2,7 @@
 
 All notable changes to xaikit-py. Newest entry on top.
 
-## Unreleased
+## 0.6.1 (2027-01-01)
 
 ### Changed
 
